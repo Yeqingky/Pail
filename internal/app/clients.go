@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 
 	"github.com/DejavuMoe/Pail/internal/cloud"
 	"github.com/DejavuMoe/Pail/internal/storage"
+	"github.com/DejavuMoe/Pail/internal/webdav"
 )
 
 // clientEntry caches what is needed to talk to one account: the storage.Config
@@ -16,10 +18,15 @@ import (
 // from the lazily built clients; saving or deleting the account drops it.
 type clientEntry struct {
 	cfg storage.Config
+	// isDAV marks an account that speaks WebDAV. dav holds its client
+	// configuration; cfg is unused for such an account.
+	isDAV bool
+	dav   webdav.Config
 
-	mu       sync.Mutex // guards st, cl and awsStamp
+	mu       sync.Mutex // guards st, cl, wd and awsStamp
 	st       *storage.Client
 	cl       *cloud.Client
+	wd       *webdav.Client
 	awsStamp string
 
 	// region is storage.Client.Region of the last built st. It is atomic so
@@ -31,11 +38,38 @@ type clientEntry struct {
 // configuration build instead of each triggering their own prompt.
 type buildCall struct{ done chan struct{} }
 
+// effectiveProxy is the proxy a request of the account uses: the one given
+// (the global proxy, normally), none, or the account's own.
+func effectiveProxy(a Account, proxy string) string {
+	switch a.ProxyMode {
+	case ProxyDirect:
+		return storage.DirectConnection
+	case ProxyCustom:
+		return a.ProxyURL
+	}
+	return proxy
+}
+
+// webdavConfig translates a WebDAV account and its secrets to the protocol
+// layer. The user name and password are the basic-auth pair.
+func webdavConfig(a Account, sec Secrets, proxy string, http1Only bool) webdav.Config {
+	cfg := webdav.Config{
+		Endpoint:           a.Endpoint,
+		ProxyURL:           effectiveProxy(a, proxy),
+		InsecureSkipVerify: a.InsecureSkipVerify,
+		HTTP1Only:          http1Only,
+	}
+	if a.Credentials == CredStatic {
+		cfg.Username, cfg.Password = a.AccessKeyID, sec.SecretAccessKey
+	}
+	return cfg
+}
+
 // storageConfig translates an Account and its secrets to the protocol layer.
 func storageConfig(a Account, sec Secrets, proxy string, http1Only bool) storage.Config {
 	cfg := storage.Config{
 		HTTP1Only:          http1Only,
-		ProxyURL:           proxy,
+		ProxyURL:           effectiveProxy(a, proxy),
 		Endpoint:           a.Endpoint,
 		Region:             a.Region,
 		UsePathStyle:       a.PathStyle,
@@ -45,12 +79,6 @@ func storageConfig(a Account, sec Secrets, proxy string, http1Only bool) storage
 		InsecureSkipVerify: a.InsecureSkipVerify,
 		ChecksumMode:       a.ChecksumMode,
 		RequesterPays:      a.RequesterPays,
-	}
-	switch a.ProxyMode {
-	case ProxyDirect:
-		cfg.ProxyURL = storage.DirectConnection
-	case ProxyCustom:
-		cfg.ProxyURL = a.ProxyURL
 	}
 	switch a.Credentials {
 	case CredStatic:
@@ -95,7 +123,12 @@ func (s *Service) readSecrets(ctx context.Context, rec accountRecord) (Secrets, 
 func (s *Service) invalidateLocked(id string) {
 	s.acctEpoch[id]++
 	delete(s.clients, id)
-	delete(s.condUnsupported, id) // the endpoint may have changed
+	delete(s.condUnsupported, id)
+	for k := range s.davDirs {
+		if strings.HasPrefix(k, id+"/") {
+			delete(s.davDirs, k)
+		}
+	} // the endpoint may have changed
 }
 
 // entry returns the cached configuration of account id, building it (keyring
@@ -137,7 +170,11 @@ func (s *Service) entry(ctx context.Context, id string) (*clientEntry, error) {
 		}
 		var e *clientEntry
 		if err == nil {
-			e = &clientEntry{cfg: storageConfig(rec.Account, sec, proxy, http1Only)}
+			if rec.Provider == ProviderWebDAV {
+				e = &clientEntry{isDAV: true, dav: webdavConfig(rec.Account, sec, proxy, http1Only)}
+			} else {
+				e = &clientEntry{cfg: storageConfig(rec.Account, sec, proxy, http1Only)}
+			}
 		}
 
 		s.mu.Lock()
@@ -181,11 +218,15 @@ func (s *Service) refreshClientsLocked(e *clientEntry) {
 	}
 }
 
-// storageClient returns the (cached) S3 client of an account.
+// storageClient returns the (cached) S3 client of an account. A WebDAV
+// account has none: S3-only operations fail here with ErrUnsupported.
 func (s *Service) storageClient(ctx context.Context, id string) (*storage.Client, error) {
 	e, err := s.entry(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if e.isDAV {
+		return nil, opErr("", ErrUnsupported, "this operation is not available for WebDAV accounts")
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -200,6 +241,27 @@ func (s *Service) storageClient(ctx context.Context, id string) (*storage.Client
 		e.region.Store(&r)
 	}
 	return e.st, nil
+}
+
+// webdavClient returns the (cached) WebDAV client of an account.
+func (s *Service) webdavClient(ctx context.Context, id string) (*webdav.Client, error) {
+	e, err := s.entry(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !e.isDAV {
+		return nil, opErr("", ErrUnsupported, "this operation needs a WebDAV account")
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.wd == nil {
+		c, err := webdav.New(e.dav)
+		if err != nil {
+			return nil, err
+		}
+		e.wd = c
+	}
+	return e.wd, nil
 }
 
 // cloudClient returns the (cached) CloudFront client of an account.

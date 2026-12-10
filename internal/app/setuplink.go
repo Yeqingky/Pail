@@ -37,7 +37,7 @@ var ErrNotSetupLink = errors.New("not a Pail setup link")
 // the computer the account is used on.
 type SetupLink struct {
 	Name        string
-	Provider    string // ProviderAWS or ProviderS3
+	Provider    string // ProviderAWS, ProviderS3 or ProviderWebDAV
 	Endpoint    string
 	Region      string
 	PathStyle   bool
@@ -66,11 +66,14 @@ func SetupLinkFrom(ac Account) SetupLink {
 		RequesterPays: ac.RequesterPays, CDNURL: ac.CDNURL,
 		CDNBuckets: append([]string(nil), ac.CDNBuckets...),
 	}
-	if l.Provider != ProviderS3 {
+	if l.Provider != ProviderS3 && l.Provider != ProviderWebDAV {
 		l.Provider = ProviderAWS
 	}
+	if l.Provider == ProviderS3 || l.Provider == ProviderWebDAV {
+		l.Endpoint = ac.Endpoint
+	}
 	if l.Provider == ProviderS3 {
-		l.Endpoint, l.PathStyle = ac.Endpoint, ac.PathStyle
+		l.PathStyle = ac.PathStyle
 	}
 	if l.Credentials == CredProfile {
 		l.Profile = ac.Profile
@@ -95,12 +98,15 @@ func (l SetupLink) URL() string {
 	}
 	set("name", l.Name)
 	provider := ProviderAWS
-	if l.Provider == ProviderS3 {
-		provider = ProviderS3
+	switch l.Provider {
+	case ProviderS3, ProviderWebDAV:
+		provider = l.Provider
 	}
 	q.Set("provider", provider)
-	if provider == ProviderS3 {
+	if provider == ProviderS3 || provider == ProviderWebDAV {
 		set("endpoint", l.Endpoint)
+	}
+	if provider == ProviderS3 {
 		if !l.PathStyle { // path-style is what a new S3-compatible account starts with
 			q.Set("path", "0")
 		}
@@ -188,6 +194,8 @@ func ParseSetupLink(raw string) (SetupLink, error) {
 	switch strings.ToLower(get("provider")) {
 	case ProviderS3:
 		l.Provider = ProviderS3
+	case ProviderWebDAV:
+		l.Provider = ProviderWebDAV
 	case ProviderAWS:
 		l.Provider = ProviderAWS
 	default: // an endpoint of its own means an S3-compatible service
@@ -200,8 +208,10 @@ func ParseSetupLink(raw string) (SetupLink, error) {
 		if p := strings.ToLower(get("path")); p == "0" || p == "false" || p == "no" || p == "off" {
 			l.PathStyle = false
 		}
-	} else {
+	} else if l.Provider != ProviderWebDAV {
 		l.Endpoint, l.PathStyle = "", false
+	} else {
+		l.PathStyle = false
 	}
 	switch c := strings.ToLower(get("creds")); c {
 	case CredStatic, CredProfile, CredDefault, CredAnonymous:

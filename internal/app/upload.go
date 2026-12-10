@@ -101,7 +101,7 @@ func scanTitle(verb string, n int) string {
 }
 
 // uploadGroupInfo describes the group of an upload of roots into dest.
-func uploadGroupInfo(dest Location, roots []scanRoot) *groupInfo {
+func (s *Service) uploadGroupInfo(dest Location, roots []scanRoot) *groupInfo {
 	info := &groupInfo{Kind: KindUpload, Title: fmt.Sprintf("Upload %d items", len(roots)), Detail: "→ s3://" + dest.Bucket + "/" + dest.Prefix, Roots: len(roots)}
 	if len(roots) == 1 {
 		info.Name = filepath.Base(roots[0].Local)
@@ -120,8 +120,8 @@ func (s *Service) uploadScanSpec(group string, dest Location, roots []scanRoot, 
 func (s *Service) uploadScanSpecFrom(group string, dest Location, roots []scanRoot, policy ConflictPolicy, noRules bool, verb string, st *scanState) taskSpec {
 	spec := taskSpec{
 		Kind: KindOther, Group: group, Title: scanTitle(verb, len(roots)),
-		Detail: "→ s3://" + dest.Bucket + "/" + dest.Prefix, RetryEmpty: true,
-		Scan: true, Info: uploadGroupInfo(dest, roots),
+		Detail: "→ " + s.locURL(dest), RetryEmpty: true,
+		Scan: true, Info: s.uploadGroupInfo(dest, roots),
 	}
 	spec.Work = func(ctx context.Context, r *run) error {
 		for _, f := range st.begin() {
@@ -185,7 +185,7 @@ func (s *Service) uploadTaskSpec(group string, j uploadJob) taskSpec {
 	}
 	spec := taskSpec{
 		Kind: KindUpload, Group: group, Title: title, SizeHint: j.Size,
-		Detail: "→ s3://" + j.Dest.Bucket + "/" + keyDir(j.Key),
+		Detail: "→ " + s.locURL(Location{AccountID: j.Dest.AccountID, Bucket: j.Dest.Bucket, Prefix: keyDir(j.Key)}),
 		Work:   func(ctx context.Context, r *run) error { return s.runUpload(ctx, r, j) },
 	}
 	if j.Sync == nil {
@@ -197,6 +197,9 @@ func (s *Service) uploadTaskSpec(group string, j uploadJob) taskSpec {
 func (s *Service) runUpload(ctx context.Context, r *run, j uploadJob) error {
 	const op = "Upload"
 	r.SetPhase(PhasePreparing)
+	if s.isWebDAV(j.Dest.AccountID) {
+		return s.runUploadDAV(ctx, r, j)
+	}
 	c, err := s.bucketClient(ctx, op, j.Dest)
 	if err != nil {
 		return err
@@ -545,10 +548,11 @@ func (s *Service) writeCreateOnly(accountID string, denied error, write func(ifN
 
 // remoteHead is the HEAD of an upload destination, with its user metadata.
 type remoteHead struct {
-	exists bool
-	size   int64
-	etag   string
-	meta   map[string]string // lower-case keys
+	exists   bool
+	size     int64
+	etag     string
+	modified time.Time
+	meta     map[string]string // lower-case keys
 }
 
 // headRemoteMeta HEADs bucket/key; a missing key is not an error.
@@ -564,7 +568,8 @@ func headRemoteMeta(ctx context.Context, c *storage.Client, bucket, key string) 
 	for k, v := range out.Metadata {
 		meta[strings.ToLower(k)] = v
 	}
-	return remoteHead{exists: true, size: aws.ToInt64(out.ContentLength), etag: aws.ToString(out.ETag), meta: meta}, nil
+	return remoteHead{exists: true, size: aws.ToInt64(out.ContentLength), etag: aws.ToString(out.ETag),
+		modified: aws.ToTime(out.LastModified), meta: meta}, nil
 }
 
 // resolveRenameIdentity is the rename policy of resolveRemoteConflict made

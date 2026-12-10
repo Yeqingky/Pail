@@ -170,12 +170,12 @@ pail account rm [NAME]
 
 | 参数 | 含义 |
 | --- | --- |
-| `--provider` | `aws` 或 `s3`。默认：给出 `--endpoint` 时为 `s3`，否则为 `aws`。 |
-| `--endpoint` | S3 兼容服务的端点 URL。 |
+| `--provider` | `aws`、`s3` 或 `webdav`。默认：给出 `--endpoint` 时为 `s3`，否则为 `aws`。`webdav` 也需要 `--endpoint`。 |
+| `--endpoint` | S3 兼容服务的端点 URL，或 WebDAV 服务器的根文件夹。 |
 | `--region` | 区域。使用 `profile` 或 `default` 凭据时，省略则使用配置文件里的区域（未设置时为 `us-east-1`）。 |
 | `--path-style` | 以 `endpoint/bucket` 的形式访问存储桶。 |
-| `--credentials` | `static`、`profile`、`default` 或 `anonymous`。默认：`static`；给出 `--profile` 时为 `profile`。 |
-| `--access-key-id` | 静态凭据的访问密钥 ID，它不是机密。 |
+| `--credentials` | `static`、`profile`、`default` 或 `anonymous`。默认：`static`；给出 `--profile` 时为 `profile`。WebDAV 账户使用 `static` 或 `anonymous`。 |
+| `--access-key-id` | 静态凭据的访问密钥 ID，或 WebDAV 账户的用户名，它不是机密。 |
 | `--profile` | `profile` 凭据使用的配置名称（包括 `aws login --profile` 会话）。 |
 | `--role-arn` | 要代入的角色。 |
 | `--external-id` | 代入角色时使用的外部 ID。 |
@@ -188,10 +188,11 @@ pail account rm [NAME]
 | `--cdn-bucket` | CDN 所服务的存储桶，多个存储桶就重复使用。 |
 | `--bucket` | 不经列出、直接显示的存储桶，写成 `NAME` 或 `NAME/folder/`，用于没有列出存储桶权限的密钥。多个存储桶就重复使用。该存储桶在这个文件夹中打开，`buckets` 也按 `NAME/folder/` 输出。 |
 
-私有访问密钥和会话令牌不会从参数或环境变量读取，也不会输出，`--json` 也一样。`add` 和 `edit --set-secret` 在终端中以不回显的方式询问私有访问密钥；加上 `--secret-stdin` 则改为从 stdin 的一行读取。`--ask-session-token` 还会读取会话令牌，来自第二次提示或 stdin 的下一行。`edit` 只有在给出 `--set-secret` 时才替换已保存的机密。如果机密后端是加密保险库，会先询问它的主密码，因此使用 `--vault-password-stdin` 时主密码是第一行。
+私有访问密钥（WebDAV 的密码）和会话令牌不会从参数或环境变量读取，也不会输出，`--json` 也一样。`add` 和 `edit --set-secret` 在终端中以不回显的方式询问私有访问密钥；加上 `--secret-stdin` 则改为从 stdin 的一行读取。`--ask-session-token` 还会读取会话令牌，来自第二次提示或 stdin 的下一行。`edit` 只有在给出 `--set-secret` 时才替换已保存的机密。如果机密后端是加密保险库，会先询问它的主密码，因此使用 `--vault-password-stdin` 时主密码是第一行。
 
 ```text
 $secret | pail account add backup --endpoint https://s3.example.com --region us-east-1 --path-style --access-key-id AKIAEXAMPLE --secret-stdin
+$secret | pail account add dav --provider webdav --endpoint https://dav.example.com/alice --access-key-id alice --secret-stdin
 ```
 
 ## 加密保险库

@@ -18,6 +18,7 @@ import (
 
 	"github.com/DejavuMoe/Pail/internal/safepath"
 	"github.com/DejavuMoe/Pail/internal/storage"
+	"github.com/DejavuMoe/Pail/internal/webdav"
 )
 
 // downloadJob is the spec of one per-file download task. Rel is the local path
@@ -87,6 +88,9 @@ func (s *Service) Download(req DownloadRequest) (groupID string, err error) {
 			return "", invalid(op, "a version needs both a key and a version id")
 		}
 	}
+	if s.isWebDAV(req.Source.AccountID) && len(req.Versions) > 0 {
+		return "", opErr(op, ErrUnsupported, "WebDAV has no object versions")
+	}
 	if req.DestDir == "" {
 		req.DestDir = s.Settings().DefaultDownloadDir
 	}
@@ -134,9 +138,9 @@ type scanUnit struct {
 
 func (u scanUnit) id() string { return u.Item + "\x00" + u.VersionID }
 
-func downloadUnits(req DownloadRequest) []scanUnit {
+func downloadUnits(req DownloadRequest, whole string) []scanUnit {
 	if req.WholeBucket {
-		return []scanUnit{{Item: "s3://" + req.Source.Bucket + "/", Whole: true}}
+		return []scanUnit{{Item: whole, Whole: true}}
 	}
 	var us []scanUnit
 	for _, k := range req.Keys {
@@ -149,10 +153,10 @@ func downloadUnits(req DownloadRequest) []scanUnit {
 }
 
 // downloadGroupInfo describes the group of a download of units.
-func downloadGroupInfo(req DownloadRequest, units []scanUnit) *groupInfo {
+func (s *Service) downloadGroupInfo(req DownloadRequest, units []scanUnit) *groupInfo {
 	info := &groupInfo{
 		Kind: KindDownload, Title: fmt.Sprintf("Download %d items", len(units)), Roots: len(units),
-		Detail: "s3://" + req.Source.Bucket + "/" + req.Source.Prefix + " → " + req.DestDir,
+		Detail: s.locURL(req.Source) + " → " + req.DestDir,
 	}
 	if len(units) == 1 {
 		switch u := units[0]; {
@@ -175,21 +179,31 @@ func (s *Service) downloadScanSpec(group string, req DownloadRequest, verb strin
 // downloadScanSpecFrom is downloadScanSpec continuing from st (a restored scan).
 func (s *Service) downloadScanSpecFrom(group string, req DownloadRequest, verb string, st *scanState) taskSpec {
 	const op = "Download"
-	units := downloadUnits(req)
+	units := downloadUnits(req, s.locURL(req.Source))
 	spec := taskSpec{
-		Kind: KindOther, Group: group, RetryEmpty: true, Scan: true, Info: downloadGroupInfo(req, units),
+		Kind: KindOther, Group: group, RetryEmpty: true, Scan: true, Info: s.downloadGroupInfo(req, units),
 		Title:  fmt.Sprintf("%s %d selection(s) for download", verb, len(units)),
-		Detail: "s3://" + req.Source.Bucket + "/" + req.Source.Prefix + " → " + req.DestDir,
+		Detail: s.locURL(req.Source) + " → " + req.DestDir,
 	}
 	spec.Work = func(ctx context.Context, r *run) error {
-		c, err := s.bucketClient(ctx, op, req.Source)
-		if err != nil {
-			return err
+		var (
+			c   *storage.Client
+			dav *webdav.Client
+			err error
+		)
+		if s.isWebDAV(req.Source.AccountID) {
+			if dav, err = s.webdavClient(ctx, req.Source.AccountID); err != nil {
+				return err
+			}
+		} else {
+			if c, err = s.bucketClient(ctx, op, req.Source); err != nil {
+				return err
+			}
 		}
 		for _, f := range st.begin() {
 			r.Item(f.item)
 		}
-		ds := &remoteScan{s: s, r: r, ctx: ctx, c: c, req: req, group: group, st: st}
+		ds := &remoteScan{s: s, r: r, ctx: ctx, c: c, dav: dav, req: req, group: group, st: st}
 		if !req.WholeBucket {
 			ds.prefix = req.Source.Prefix
 		}
@@ -261,6 +275,7 @@ type remoteScan struct {
 	r      *run
 	ctx    context.Context
 	c      *storage.Client
+	dav    *webdav.Client
 	req    DownloadRequest
 	group  string
 	prefix string // keys are made relative to it ("" for whole-bucket downloads)
@@ -325,21 +340,38 @@ func (ds *remoteScan) unit(i int, u scanUnit, after string) error {
 	}
 	var err error
 	list := func(o bkObj) error { return ds.object(i, o, false, false) }
-	switch {
-	case u.Whole:
-		err = scanList(ds.ctx, ds.c, ds.req.Source.Bucket, "", after, list)
-	case u.Folder:
-		err = scanList(ds.ctx, ds.c, ds.req.Source.Bucket, u.Key, after, list)
-	default:
-		var ro bkObj
-		if ro, err = headRemote(ds.ctx, ds.c, ds.req.Source.Bucket, u.Key, u.VersionID); err == nil {
-			err = ds.object(i, ro, u.VersionID != "", true)
+	if ds.dav != nil {
+		switch {
+		case u.Whole:
+			err = ds.dav.Walk(ds.ctx, "", func(e webdav.Entry) error { return list(davObj(e)) })
+		case u.Folder:
+			err = ds.dav.Walk(ds.ctx, u.Key, func(e webdav.Entry) error { return list(davObj(e)) })
+		default:
+			var e webdav.Entry
+			if e, err = ds.dav.Stat(ds.ctx, u.Key); err == nil {
+				err = ds.object(i, davObj(e), false, true)
+			}
+		}
+	} else {
+		switch {
+		case u.Whole:
+			err = scanList(ds.ctx, ds.c, ds.req.Source.Bucket, "", after, list)
+		case u.Folder:
+			err = scanList(ds.ctx, ds.c, ds.req.Source.Bucket, u.Key, after, list)
+		default:
+			var ro bkObj
+			if ro, err = headRemote(ds.ctx, ds.c, ds.req.Source.Bucket, u.Key, u.VersionID); err == nil {
+				err = ds.object(i, ro, u.VersionID != "", true)
+			}
 		}
 	}
 	if cerr := ds.ctx.Err(); cerr != nil {
 		return cerr
 	}
 	if err != nil {
+		if ds.dav != nil {
+			err = classifyDAV("Download", err)
+		}
 		ds.fail(i, "", ItemResult{Key: u.Item, VersionID: u.VersionID, Err: err.Error()}, &u)
 	}
 	return nil
@@ -353,6 +385,19 @@ func (ds *remoteScan) unit(i int, u scanUnit, after string) error {
 func (ds *remoteScan) object(i int, o bkObj, versioned, single bool) error {
 	if err := ds.ctx.Err(); err != nil {
 		return err
+	}
+	if ds.dav != nil {
+		// WebDAV listings have no page position to resume after; remember the
+		// paths this scan handed over so that a pause and resume does not
+		// submit them again.
+		if ds.st.davSeen(o.Key) {
+			return nil
+		}
+		defer func() {
+			if ds.ctx.Err() == nil {
+				ds.st.davMark(o.Key)
+			}
+		}()
 	}
 	rel := relativeKey(o.Key, ds.prefix)
 	if rel == "" {
@@ -451,6 +496,18 @@ func (s *Service) downloadSpec(group string, j downloadJob, priorRuns int32) tas
 
 // refreshDownloadJob updates the ETag, size and time of j from a fresh HEAD.
 func (s *Service) refreshDownloadJob(ctx context.Context, j *downloadJob) error {
+	if s.isWebDAV(j.Src.AccountID) {
+		c, err := s.webdavClient(ctx, j.Src.AccountID)
+		if err != nil {
+			return err
+		}
+		e, err := c.Stat(ctx, j.Key)
+		if err != nil {
+			return classifyDAV("Download", err)
+		}
+		j.ETag, j.Size, j.Modified = e.ETag, e.Size, e.Modified
+		return nil
+	}
 	c, err := s.bucketClient(ctx, "Download", j.Src)
 	if err != nil {
 		return err
@@ -525,16 +582,6 @@ func (s *Service) runDownload(ctx context.Context, r *run, j downloadJob) (err e
 		return nil
 	}
 
-	c, err := s.bucketClient(ctx, op, j.Src)
-	if err != nil {
-		return err
-	}
-	var hints decodeHints
-	if j.Decode == DecodeAuto {
-		if hints, err = headDecodeHints(ctx, c, j.Src.Bucket, j.Key, j.VersionID); err != nil {
-			return err
-		}
-	}
 	dir := filepath.Dir(local)
 	f, err := safepath.CreateTemp(dir)
 	if err != nil {
@@ -554,22 +601,54 @@ func (s *Service) runDownload(ctx context.Context, r *run, j downloadJob) (err e
 		}
 	}()
 
-	r.SetTotal(j.Size, 1)
-	in := &s3.GetObjectInput{Bucket: aws.String(j.Src.Bucket), Key: aws.String(j.Key)}
-	if j.VersionID != "" {
-		in.VersionId = aws.String(j.VersionID)
+	total := j.Size
+	if total < 0 {
+		total = 0
 	}
-	if j.ETag != "" {
-		in.IfMatch = aws.String(j.ETag)
-	}
+	r.SetTotal(total, 1)
+	var hints decodeHints
 	r.SetPhase(PhaseNone)
 	progress := func(n int64) {
 		r.SetBytes(n)
-		if n >= j.Size {
+		if j.Size >= 0 && n >= j.Size {
 			r.SetPhase(PhaseFinishing) // every byte received
 		}
 	}
-	n, err := c.Download(ctx, in, f, storage.TransferOptions{PartSize: s.partSize(), Size: j.Size, SizeKnown: j.Size >= 0, Progress: progress})
+	var n int64
+	if s.isWebDAV(j.Src.AccountID) {
+		var dav *webdav.Client
+		dav, err = s.webdavClient(ctx, j.Src.AccountID)
+		if err != nil {
+			return err
+		}
+		if j.Decode == DecodeAuto {
+			e, serr := dav.Stat(ctx, j.Key)
+			if serr != nil {
+				return classifyDAV(op, serr)
+			}
+			hints = decodeHints{Compression: e.Compression}
+		}
+		n, err = s.davDownload(ctx, dav, j, f, progress)
+	} else {
+		var c *storage.Client
+		c, err = s.bucketClient(ctx, op, j.Src)
+		if err != nil {
+			return err
+		}
+		if j.Decode == DecodeAuto {
+			if hints, err = headDecodeHints(ctx, c, j.Src.Bucket, j.Key, j.VersionID); err != nil {
+				return err
+			}
+		}
+		in := &s3.GetObjectInput{Bucket: aws.String(j.Src.Bucket), Key: aws.String(j.Key)}
+		if j.VersionID != "" {
+			in.VersionId = aws.String(j.VersionID)
+		}
+		if j.ETag != "" {
+			in.IfMatch = aws.String(j.ETag)
+		}
+		n, err = c.Download(ctx, in, f, storage.TransferOptions{PartSize: s.partSize(), Size: j.Size, SizeKnown: j.Size >= 0, Progress: progress})
+	}
 	if err != nil {
 		if cerr := ctx.Err(); cerr != nil {
 			return cerr

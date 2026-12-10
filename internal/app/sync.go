@@ -71,6 +71,9 @@ func (s *Service) SaveSyncJob(job SyncJob) (SyncJob, error) {
 	if err != nil {
 		return SyncJob{}, err
 	}
+	if s.isWebDAV(job.Remote.AccountID) {
+		return SyncJob{}, opErr(op, ErrUnsupported, "sync jobs are not available for WebDAV accounts")
+	}
 	s.wmu.Lock()
 	defer s.wmu.Unlock()
 	s.mu.Lock()
@@ -278,6 +281,9 @@ func (p *syPlanner) remote(rel string) *syRemote {
 // an error, never a partial plan: a partial listing must not drive deletions.
 func (s *Service) PreviewSync(ctx context.Context, job SyncJob) (SyncPreview, error) {
 	const op = "PreviewSync"
+	if s.isWebDAV(job.Remote.AccountID) {
+		return SyncPreview{}, opErr(op, ErrUnsupported, "sync jobs are not available for WebDAV accounts")
+	}
 	job, err := syNormalize(op, job)
 	if err != nil {
 		return SyncPreview{}, err

@@ -170,12 +170,12 @@ The account flags are the fields of the desktop app's account dialog:
 
 | Flag | Meaning |
 | --- | --- |
-| `--provider` | `aws` or `s3`. Default: `s3` with `--endpoint`, otherwise `aws`. |
-| `--endpoint` | Endpoint URL of an S3-compatible service. |
+| `--provider` | `aws`, `s3` or `webdav`. Default: `s3` with `--endpoint`, otherwise `aws`. `webdav` also needs `--endpoint`. |
+| `--endpoint` | Endpoint URL of an S3-compatible service, or the root folder of a WebDAV server. |
 | `--region` | Region. With `profile` or `default` credentials, omitting it uses the profile's region (or `us-east-1`). |
 | `--path-style` | Address buckets as `endpoint/bucket`. |
-| `--credentials` | `static`, `profile`, `default` or `anonymous`. Default: `static`, or `profile` with `--profile`. |
-| `--access-key-id` | Access key ID for static credentials. It is not secret. |
+| `--credentials` | `static`, `profile`, `default` or `anonymous`. Default: `static`, or `profile` with `--profile`. WebDAV accounts take `static` or `anonymous`. |
+| `--access-key-id` | Access key ID for static credentials, or the user name of a WebDAV account. It is not secret. |
 | `--profile` | Profile name for the `profile` credentials (including `aws login --profile` sessions). |
 | `--role-arn` | Role to assume. |
 | `--external-id` | External ID of the assumed role. |
@@ -188,10 +188,11 @@ The account flags are the fields of the desktop app's account dialog:
 | `--cdn-bucket` | A bucket the CDN serves. Repeat it for several buckets. |
 | `--bucket` | A bucket the account shows instead of listing them, as `NAME` or `NAME/folder/`, for a key that may not list buckets. Repeat it for several buckets. The bucket opens in that folder, and `buckets` prints it as `NAME/folder/`. |
 
-The secret access key and the session token are never read from a flag or an environment variable, and they are not printed, not even with `--json`. `add` and `edit --set-secret` ask for the secret key on the terminal without echo. With `--secret-stdin` they read it from one line of stdin instead. `--ask-session-token` also reads a session token, from a second prompt or the next line of stdin. `edit` replaces the stored secret only with `--set-secret`. If the secret backend is the encrypted vault, its master password is asked first, so with `--vault-password-stdin` it is the first line.
+The secret access key (the WebDAV password) and the session token are never read from a flag or an environment variable, and they are not printed, not even with `--json`. `add` and `edit --set-secret` ask for the secret key on the terminal without echo. With `--secret-stdin` they read it from one line of stdin instead. `--ask-session-token` also reads a session token, from a second prompt or the next line of stdin. `edit` replaces the stored secret only with `--set-secret`. If the secret backend is the encrypted vault, its master password is asked first, so with `--vault-password-stdin` it is the first line.
 
 ```text
 $secret | pail account add backup --endpoint https://s3.example.com --region us-east-1 --path-style --access-key-id AKIAEXAMPLE --secret-stdin
+$secret | pail account add dav --provider webdav --endpoint https://dav.example.com/alice --access-key-id alice --secret-stdin
 ```
 
 ## Encrypted vault

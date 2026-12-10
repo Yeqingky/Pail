@@ -5,9 +5,9 @@ An account in Pail is one connection to a storage service: where the service is,
 ## Add an account in the app
 
 1. Open the account menu at the top of the sidebar and choose **Add account…**.
-2. Set **Provider**: AWS for Amazon S3, **S3-compatible** for any other service.
+2. Set **Provider**: AWS for Amazon S3, **S3-compatible** for any other S3 service, **WebDAV** for a WebDAV server.
 3. Enter a **Name**. It is how the account appears in the account menu and on the command line.
-4. For an S3-compatible service, enter the **Endpoint**, the **Region** and **Path-style addressing**, see [Endpoint, region and path-style](#endpoint-region-and-path-style). For AWS, enter the **Region**.
+4. For an S3-compatible service, enter the **Endpoint**, the **Region** and **Path-style addressing**, see [Endpoint, region and path-style](#endpoint-region-and-path-style). For AWS, enter the **Region**. For WebDAV, enter the **Endpoint** and the credentials, see [WebDAV](#webdav).
 5. Choose the **Credentials** and fill in their fields, see [Credentials](#credentials).
 6. Optionally fill in **Buckets**, **CDN URL** and **CDN buckets**, and open **Advanced** for the other options.
 7. Choose **Test connection**. When it shows **Connected**, choose **Save**.
@@ -23,7 +23,7 @@ A setup link is a `pail://account` link that holds the settings of an account. O
 To make a link, open the account menu and choose **Share setup link…**:
 
 - Change the **Name** that the recipient sees, if needed.
-- The link holds the provider, endpoint, region, path-style, the type of credentials, the AWS profile name, the named buckets, the CDN URL and CDN buckets, the AssumeRole fields, the checksum mode and requester pays.
+- The link holds the provider, endpoint, region, path-style, the type of credentials, the AWS profile name, the named buckets, the CDN URL and CDN buckets, the AssumeRole fields, the checksum mode and requester pays. A WebDAV link carries its endpoint and credentials type.
 - The link never holds the account's own keys, its proxy or **Skip TLS verification**.
 - With **Access keys**, **Recipient's access key ID (optional)** and **Recipient's secret access key (optional)** put keys for that person in the link. Anyone who has the link can use these keys, so send it only through a private channel. Leave both empty and the recipient enters their own.
 - **Copy link** copies the link.
@@ -94,10 +94,17 @@ On the command line these are `--role-arn`, `--external-id` and `--role-session-
 | Amazon S3 | AWS | None | Not used |
 | MinIO, VersityGW | S3-compatible | Your server, such as `http://localhost:9000` | On |
 | Other services | S3-compatible | The address from the provider | As the provider says |
+| Nextcloud, other WebDAV servers | WebDAV | The folder that should be the root | Not used |
 
-- **Endpoint** is the full address of the service, starting with `http://` or `https://`, without credentials or a query string. On the command line, `--endpoint` makes the account S3-compatible.
+- **Endpoint** is the full address of the service, starting with `http://` or `https://`, without credentials or a query string. On the command line, `--endpoint` makes the account S3-compatible; with `--provider webdav` it is the WebDAV root folder.
 - **Region** is the region requests are signed for, such as `us-east-1`. With **AWS profile** or **Default chain**, leave it empty to use the profile's region, falling back to `us-east-1`. Otherwise leave the default unless your service asks for a specific region.
 - **Path-style addressing** addresses objects as `endpoint/bucket/object`. MinIO and most self-hosted gateways need it on; keep it off for AWS. On the command line it is `--path-style`, and `--path-style=false` turns it off.
+
+### WebDAV
+
+A WebDAV account appears as one bucket, named after the last part of the endpoint's path or after its host. Its credentials are a user name and password (`--access-key-id` and the secret), or **Anonymous** for a server that allows it. Choose the folder to work in by entering it in the endpoint, for example `https://dav.example.com/alice/`.
+
+Pail supports folders and files for browsing, uploads and downloads, new folders, rename, copy, move and delete. Versions, ACLs, tags, storage classes, encryption, presigned URLs, bucket settings, multipart upload lists, folder sizes and sync jobs are S3 features and are not available for WebDAV. Upload rules apply their content headers and compression; metadata, storage class and encryption rules are refused.
 
 ### Advanced options
 
@@ -116,7 +123,7 @@ On the command line these are `--role-arn`, `--external-id` and `--role-session-
 
 ## Test the connection
 
-**Test connection** in the account dialog lists the account's buckets once, or, if you named buckets, the folders you named. It shows **Connected** or the error, for example access denied or a network error. The result disappears when you change a field, because it no longer applies.
+**Test connection** in the account dialog lists the account's buckets once, or, if you named buckets, the folders you named. For WebDAV it reads the root folder. It shows **Connected** or the error, for example access denied or a network error. The result disappears when you change a field, because it no longer applies.
 
 `pail account add` runs the same test before saving. A failed test saves nothing; `--no-test` saves without testing. `pail account test NAME` tests a saved account.
 

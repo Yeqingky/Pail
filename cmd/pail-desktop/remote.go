@@ -16,7 +16,7 @@ import (
 // S3-compatible endpoint, else AWS, followed by the region when there is one.
 func serviceLabel(ac core.Account, region string) string {
 	name := "AWS"
-	if ac.Provider == core.ProviderS3 {
+	if ac.Provider == core.ProviderS3 || ac.Provider == core.ProviderWebDAV {
 		name = ac.Endpoint
 		if u, err := url.Parse(ac.Endpoint); err == nil && u.Host != "" {
 			name = u.Host

@@ -78,6 +78,9 @@ type Service struct {
 	acctEpoch map[string]uint64
 	clients   map[string]*clientEntry
 	building  map[string]*buildCall
+	// davDirs remembers the WebDAV folders an upload already created, per
+	// account; saving or deleting the account drops its entries.
+	davDirs map[string]struct{}
 	// bucketRegion caches "account/bucket" -> region learnt from ListBuckets.
 	bucketRegion map[string]string
 	// condUnsupported marks accounts whose provider rejected a conditional

@@ -140,7 +140,7 @@ const maxVaultAutoLockMinutes = 7 * 24 * 60
 type Account struct {
 	ID                 string `json:"id"`
 	Name               string `json:"name"`
-	Provider           string `json:"provider"` // "aws" | "s3" (generic compatible)
+	Provider           string `json:"provider"` // "aws" | "s3" (generic compatible) | "webdav"
 	Endpoint           string `json:"endpoint,omitempty"`
 	Region             string `json:"region,omitempty"`
 	PathStyle          bool   `json:"pathStyle,omitempty"`
@@ -192,8 +192,9 @@ const (
 
 // Account.Provider values.
 const (
-	ProviderAWS = "aws"
-	ProviderS3  = "s3"
+	ProviderAWS    = "aws"
+	ProviderS3     = "s3"
+	ProviderWebDAV = "webdav"
 )
 
 // Account.Credentials values.

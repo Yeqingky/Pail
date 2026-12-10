@@ -147,3 +147,15 @@ func (b *limitedBody) leave() {
 		b.l.active.Add(-1)
 	}
 }
+
+// Throttle wraps a transfer body with the shared bandwidth limit: upload for
+// request bodies, download for response bodies. The caller closes it, so the
+// body stops counting as active; reading to EOF does so as well. A nil or
+// empty limit leaves the body untimed.
+func Throttle(ctx context.Context, rc io.ReadCloser, upload bool) io.ReadCloser {
+	l := downLimit
+	if upload {
+		l = upLimit
+	}
+	return newLimitedBody(rc, ctx, l)
+}

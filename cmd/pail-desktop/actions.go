@@ -535,7 +535,14 @@ func (a *app) folderError(name string) string {
 
 // ---- copying addresses --------------------------------------------------------------------------
 
-func (a *app) objectURI(key string) string { return "s3://" + a.scopeSig.Peek().Bucket + "/" + key }
+func (a *app) objectURI(key string) string {
+	a.accountIDSig.Get()
+	a.accountsSig.Get()
+	if a.webdavAccount() {
+		return a.svc.PublicURL(a.scopeSig.Peek(), key)
+	}
+	return "s3://" + a.scopeSig.Peek().Bucket + "/" + key
+}
 
 // objectURL is the address the object has when it is public.
 func (a *app) objectURL(key string) string { return a.svc.PublicURL(a.scopeSig.Peek(), key) }

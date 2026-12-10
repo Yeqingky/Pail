@@ -51,6 +51,10 @@ type scanState struct {
 	failed []scanFailure
 	prior  []scanFailure // restored failures, reported by the next run
 	names  *nameClaims   // download: local names handed out
+	// davDone holds the paths a WebDAV download scan has handed over, so that
+	// a pause and resume does not list them again. It is not saved: a restored
+	// scan starts over (its tasks were restored one by one).
+	davDone map[string]struct{}
 }
 
 // scanFailure is a failed item of a scan and what a retry rescans for it.
@@ -62,7 +66,25 @@ type scanFailure struct {
 }
 
 func newScanState() *scanState {
-	return &scanState{roots: map[string]scanRoot{}, units: map[string]scanUnit{}, names: newNameClaims(runtime.GOOS)}
+	return &scanState{roots: map[string]scanRoot{}, units: map[string]scanUnit{}, names: newNameClaims(runtime.GOOS), davDone: map[string]struct{}{}}
+}
+
+// davSeen reports whether a WebDAV download scan already handled key.
+func (st *scanState) davSeen(key string) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	_, ok := st.davDone[key]
+	return ok
+}
+
+// davMark records a path a WebDAV download scan handled.
+func (st *scanState) davMark(key string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.davDone == nil {
+		st.davDone = map[string]struct{}{}
+	}
+	st.davDone[key] = struct{}{}
 }
 
 // begin marks the start of a run and returns the restored failures it reports.

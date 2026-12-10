@@ -135,8 +135,11 @@ func (a *app) applySetupLink(l core.SetupLink) {
 func (f *acctState) applyLink(l core.SetupLink) {
 	f.fromLink, f.linkKeys = true, l.HasKeys()
 	f.name = l.Name
-	if l.Provider == core.ProviderS3 {
+	switch l.Provider {
+	case core.ProviderS3:
 		f.provider, f.endpoint, f.path = 1, l.Endpoint, l.PathStyle
+	case core.ProviderWebDAV:
+		f.provider, f.endpoint = 2, l.Endpoint
 	}
 	if l.Credentials != "" {
 		f.creds = l.Credentials
@@ -237,14 +240,18 @@ func (a *app) shareLinkDialog() {
 				})
 			})
 			ui.Show(isStatic, func() {
-				// Labelled like the account form's own key fields, with its
-				// placeholders: an example key ID, nothing for the secret.
-				formField(locales.LinkShareAccess(), "", func() {
-					inputBox(accessSig, locales.LinkShareAccess(), "AKIA…", inputOpts{mono: true}).OnChange(
+				// Labelled like the account form's own credential fields, with
+				// its placeholders: an example key ID, nothing for the secret.
+				accessLabel, secretLabel, accessPlaceholder := locales.LinkShareAccess(), locales.LinkShareSecret(), "AKIA…"
+				if link.Peek().Provider == core.ProviderWebDAV {
+					accessLabel, secretLabel, accessPlaceholder = locales.LinkShareUser(), locales.LinkSharePassword(), "alice"
+				}
+				formField(accessLabel, "", func() {
+					inputBox(accessSig, accessLabel, accessPlaceholder, inputOpts{mono: true}).OnChange(
 						storeSet(st, accessSig, func(f *shareForm) *string { return &f.access }, nil))
 				})
-				formField(locales.LinkShareSecret(), "", func() {
-					inputBox(secretSig, locales.LinkShareSecret(), "", inputOpts{password: true}).OnChange(
+				formField(secretLabel, "", func() {
+					inputBox(secretSig, secretLabel, "", inputOpts{password: true}).OnChange(
 						storeSet(st, secretSig, func(f *shareForm) *string { return &f.secret }, nil))
 				})
 				ui.Show(hasKeys, func() {
@@ -347,6 +354,18 @@ func (a *app) pasteLinkDialog() {
 }
 
 // credLabel is the name of a kind of credentials, as the account form says it.
+func credLabelFor(provider, cred string) string {
+	if provider == core.ProviderWebDAV {
+		switch cred {
+		case core.CredStatic:
+			return locales.AcctCredWebDAV()
+		case core.CredAnonymous:
+			return locales.AcctCredAnonymous()
+		}
+	}
+	return credLabel(cred)
+}
+
 func credLabel(cred string) string {
 	for _, ch := range credChoices() {
 		if ch.Value == cred {

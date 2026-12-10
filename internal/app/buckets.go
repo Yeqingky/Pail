@@ -137,6 +137,9 @@ func (s *Service) EmptyBucket(accountID, name string, allVersions bool) (string,
 	if err := checkLocation(op, Location{AccountID: accountID, Bucket: name}, true); err != nil {
 		return "", err
 	}
+	if s.isWebDAV(accountID) {
+		return s.webdavEmpty(accountID, name)
+	}
 	title := "Empty bucket " + name
 	if allVersions {
 		title += " (all versions)"

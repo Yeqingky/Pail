@@ -263,7 +263,12 @@ func (a *app) bucketList() {
 			return len(a.bucketsSig.Get())
 		}, func() {
 			busySpinner(a.bucketsLoadSig.Get, 12, 0)
-			ui.Show(hasAccount, func() {
+			ui.Show(func() bool {
+				// buckets are a WebDAV endpoint, not something to create
+				a.accountIDSig.Get()
+				a.accountsSig.Get()
+				return hasAccount.Get() && !a.webdavAccount()
+			}, func() {
 				iconButton(icons.Get("plus"), locales.SidebarNewBucket).OnClick(func() {
 					a.openNewBucket()
 				})
@@ -366,19 +371,25 @@ func (a *app) bucketList() {
 			item := a.sidebarItem("b:"+name, icons.Get("database"), labelFn, regionFn, nil).Tooltip(tipFn)
 			a.contextMenu(item, menuSpec{name: func() string { return locales.MenuBucketActions(name) }}, func(m *menuBuilder) {
 				m.Item(locales.SidebarOpen(), func() { a.openBucket(name) }).Icon("folder-open")
-				m.Item(locales.SidebarBucketSettings(), func() { a.openBucketSettings(name) }).Icon("sliders-horizontal")
+				if !a.webdavAccount() {
+					m.Item(locales.SidebarBucketSettings(), func() { a.openBucketSettings(name) }).Icon("sliders-horizontal")
+				}
 				m.Item(locales.SidebarSetAlias(), func() { a.openAliasDialog(name) }).Icon("pencil")
 				m.Separator()
 				m.Item(locales.SidebarDownloadBucket(), func() { a.downloadBucket(name) }).Icon("download")
-				m.Item(locales.SidebarCopyContents(), func() { a.openBucketCopy(name, false) }).Icon("copy")
-				m.Item(locales.SidebarMoveContents(), func() { a.openBucketCopy(name, true) }).Icon("arrow-left-right")
+				if !a.webdavAccount() {
+					m.Item(locales.SidebarCopyContents(), func() { a.openBucketCopy(name, false) }).Icon("copy")
+					m.Item(locales.SidebarMoveContents(), func() { a.openBucketCopy(name, true) }).Icon("arrow-left-right")
+				}
 				m.Separator()
-				m.Item(locales.SidebarChangeClass(), func() {
-					a.openRewrite(false, rewriteScope{loc: a.bucketRoot(name), all: true})
-				}).Icon("layers")
-				m.Item(locales.SidebarChangeEncryption(), func() {
-					a.openRewrite(true, rewriteScope{loc: a.bucketRoot(name), all: true})
-				}).Icon("file-lock")
+				if !a.webdavAccount() {
+					m.Item(locales.SidebarChangeClass(), func() {
+						a.openRewrite(false, rewriteScope{loc: a.bucketRoot(name), all: true})
+					}).Icon("layers")
+					m.Item(locales.SidebarChangeEncryption(), func() {
+						a.openRewrite(true, rewriteScope{loc: a.bucketRoot(name), all: true})
+					}).Icon("file-lock")
+				}
 				if a.cfAvailable() {
 					m.Item(locales.SidebarInvalidateCloudFront(), func() { a.invalidateBucket(name) }).Icon("cloud")
 				}
@@ -429,6 +440,14 @@ func (a *app) toolList() {
 		for _, id := range toolIDs {
 			id := id
 			ui.Show(func() bool {
+				if id == "sync" || id == "multipart" {
+					// WebDAV has neither sync jobs nor multipart uploads.
+					a.accountIDSig.Get()
+					a.accountsSig.Get()
+					if a.webdavAccount() {
+						return false
+					}
+				}
 				return !a.collapseToolsSig.Get() || a.toolSig.Get() == id
 			}, func() {
 				row(id)

@@ -502,13 +502,13 @@ func (msgs Messages) AcctCredentials() string {
 	return Catalog.Format(msgs.locale, "acctCredentials", nil)
 }
 
-// AcctCredentialsHelp says "Access keys: an access key ID and secret key stored on this computer. AWS profile: a named profile from your AWS conf…"
+// AcctCredentialsHelp says "Access keys: an access key ID and secret key. AWS profile: a named profile from your AWS files, including aws login a…"
 // in the language the app shows.
 func AcctCredentialsHelp() string {
 	return i18n.Say(func(l string) string { return In(l).AcctCredentialsHelp() })
 }
 
-// AcctCredentialsHelp says "Access keys: an access key ID and secret key stored on this computer. AWS profile: a named profile from your AWS conf…"
+// AcctCredentialsHelp says "Access keys: an access key ID and secret key. AWS profile: a named profile from your AWS files, including aws login a…"
 // in the language of msgs.
 func (msgs Messages) AcctCredentialsHelp() string {
 	return Catalog.Format(msgs.locale, "acctCredentialsHelp", nil)
@@ -526,13 +526,13 @@ func (msgs Messages) AcctEndpoint() string {
 	return Catalog.Format(msgs.locale, "acctEndpoint", nil)
 }
 
-// AcctEndpointHelp says "The full address of the service, starting with http:// or https://, without credentials or a query string."
+// AcctEndpointHelp says "The full address of the service, starting with http:// or https://, without credentials or a query string. For WebDAV…"
 // in the language the app shows.
 func AcctEndpointHelp() string {
 	return i18n.Say(func(l string) string { return In(l).AcctEndpointHelp() })
 }
 
-// AcctEndpointHelp says "The full address of the service, starting with http:// or https://, without credentials or a query string."
+// AcctEndpointHelp says "The full address of the service, starting with http:// or https://, without credentials or a query string. For WebDAV…"
 // in the language of msgs.
 func (msgs Messages) AcctEndpointHelp() string {
 	return Catalog.Format(msgs.locale, "acctEndpointHelp", nil)
@@ -11434,25 +11434,25 @@ func (msgs Messages) ShellAddAccount() string {
 	return Catalog.Format(msgs.locale, "shellAddAccount", nil)
 }
 
-// ShellWelcomeSub says "Browse buckets and move files with AWS or any S3-compatible service"
+// ShellWelcomeSub says "Browse buckets and move files with AWS, S3-compatible services or WebDAV"
 // in the language the app shows.
 func ShellWelcomeSub() string {
 	return i18n.Say(func(l string) string { return In(l).ShellWelcomeSub() })
 }
 
-// ShellWelcomeSub says "Browse buckets and move files with AWS or any S3-compatible service"
+// ShellWelcomeSub says "Browse buckets and move files with AWS, S3-compatible services or WebDAV"
 // in the language of msgs.
 func (msgs Messages) ShellWelcomeSub() string {
 	return Catalog.Format(msgs.locale, "shellWelcomeSub", nil)
 }
 
-// ShellWelcomeTitle says "Connect an S3 account"
+// ShellWelcomeTitle says "Connect a storage account"
 // in the language the app shows.
 func ShellWelcomeTitle() string {
 	return i18n.Say(func(l string) string { return In(l).ShellWelcomeTitle() })
 }
 
-// ShellWelcomeTitle says "Connect an S3 account"
+// ShellWelcomeTitle says "Connect a storage account"
 // in the language of msgs.
 func (msgs Messages) ShellWelcomeTitle() string {
 	return Catalog.Format(msgs.locale, "shellWelcomeTitle", nil)
@@ -16628,4 +16628,112 @@ func AcctFromLinkButton() string {
 // in the language of msgs.
 func (msgs Messages) AcctFromLinkButton() string {
 	return Catalog.Format(msgs.locale, "acctFromLinkButton", nil)
+}
+
+// AcctCredWebDAV says "User name and password"
+// in the language the app shows.
+func AcctCredWebDAV() string {
+	return i18n.Say(func(l string) string { return In(l).AcctCredWebDAV() })
+}
+
+// AcctCredWebDAV says "User name and password"
+// in the language of msgs.
+func (msgs Messages) AcctCredWebDAV() string {
+	return Catalog.Format(msgs.locale, "acctCredWebDAV", nil)
+}
+
+// AcctErrUsername says "Enter the user name"
+// in the language the app shows.
+func AcctErrUsername() string {
+	return i18n.Say(func(l string) string { return In(l).AcctErrUsername() })
+}
+
+// AcctErrUsername says "Enter the user name"
+// in the language of msgs.
+func (msgs Messages) AcctErrUsername() string {
+	return Catalog.Format(msgs.locale, "acctErrUsername", nil)
+}
+
+// AcctErrUsernameColon says "A WebDAV user name cannot contain \":\""
+// in the language the app shows.
+func AcctErrUsernameColon() string {
+	return i18n.Say(func(l string) string { return In(l).AcctErrUsernameColon() })
+}
+
+// AcctErrUsernameColon says "A WebDAV user name cannot contain \":\""
+// in the language of msgs.
+func (msgs Messages) AcctErrUsernameColon() string {
+	return Catalog.Format(msgs.locale, "acctErrUsernameColon", nil)
+}
+
+// AcctErrPassword says "Enter the password"
+// in the language the app shows.
+func AcctErrPassword() string {
+	return i18n.Say(func(l string) string { return In(l).AcctErrPassword() })
+}
+
+// AcctErrPassword says "Enter the password"
+// in the language of msgs.
+func (msgs Messages) AcctErrPassword() string {
+	return Catalog.Format(msgs.locale, "acctErrPassword", nil)
+}
+
+// AcctPassword says "Password"
+// in the language the app shows.
+func AcctPassword() string {
+	return i18n.Say(func(l string) string { return In(l).AcctPassword() })
+}
+
+// AcctPassword says "Password"
+// in the language of msgs.
+func (msgs Messages) AcctPassword() string {
+	return Catalog.Format(msgs.locale, "acctPassword", nil)
+}
+
+// AcctUsername says "User name"
+// in the language the app shows.
+func AcctUsername() string {
+	return i18n.Say(func(l string) string { return In(l).AcctUsername() })
+}
+
+// AcctUsername says "User name"
+// in the language of msgs.
+func (msgs Messages) AcctUsername() string {
+	return Catalog.Format(msgs.locale, "acctUsername", nil)
+}
+
+// AcctWebDAV says "WebDAV"
+// in the language the app shows.
+func AcctWebDAV() string {
+	return i18n.Say(func(l string) string { return In(l).AcctWebDAV() })
+}
+
+// AcctWebDAV says "WebDAV"
+// in the language of msgs.
+func (msgs Messages) AcctWebDAV() string {
+	return Catalog.Format(msgs.locale, "acctWebDAV", nil)
+}
+
+// LinkShareUser says "Recipient's user name (optional)"
+// in the language the app shows.
+func LinkShareUser() string {
+	return i18n.Say(func(l string) string { return In(l).LinkShareUser() })
+}
+
+// LinkShareUser says "Recipient's user name (optional)"
+// in the language of msgs.
+func (msgs Messages) LinkShareUser() string {
+	return Catalog.Format(msgs.locale, "linkShareUser", nil)
+}
+
+// LinkSharePassword says "Recipient's password (optional)"
+// in the language the app shows.
+func LinkSharePassword() string {
+	return i18n.Say(func(l string) string { return In(l).LinkSharePassword() })
+}
+
+// LinkSharePassword says "Recipient's password (optional)"
+// in the language of msgs.
+func (msgs Messages) LinkSharePassword() string {
+	return Catalog.Format(msgs.locale, "linkSharePassword", nil)
 }

@@ -51,6 +51,9 @@ func (s *Service) RunSync(p SyncPreview) (string, error) {
 	if err := s.requireKnownAccount(op, job.Remote.AccountID); err != nil {
 		return "", err
 	}
+	if s.isWebDAV(job.Remote.AccountID) {
+		return "", opErr(op, ErrUnsupported, "sync jobs are not available for WebDAV accounts")
+	}
 	up := job.Direction == syUp
 	prefix := job.Remote.Prefix
 	var ups, downs, dels []SyncAction

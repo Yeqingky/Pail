@@ -45,6 +45,9 @@ var bkEstimateLimit = 100000
 // keys are sized with a HEAD; a key that does not exist counts as nothing.
 func (s *Service) Estimate(ctx context.Context, sel Selection) (Estimate, error) {
 	const op = "Estimate"
+	if s.isWebDAV(sel.AccountID) {
+		return s.webdavEstimate(ctx, sel)
+	}
 	scope, err := bkBuildScope(op, sel, true, false)
 	if err != nil {
 		return Estimate{}, err
@@ -175,6 +178,9 @@ func (s *Service) Copy(sel Selection, dest Location, opt CopyOptions) (string, e
 	if opt.Move {
 		op, verb = "Move", "Move"
 	}
+	if s.isWebDAV(sel.AccountID) || s.isWebDAV(dest.AccountID) {
+		return s.webdavCopy(sel, dest, opt)
+	}
 	if err := checkLocation(op, dest, true); err != nil {
 		return "", err
 	}
@@ -241,6 +247,9 @@ func (s *Service) Rename(ctx context.Context, loc Location, key, newName string)
 	}
 	if newName == entryName(key) {
 		return "", invalid(op, "the new name is the same as the old one")
+	}
+	if s.isWebDAV(loc.AccountID) {
+		return s.webdavRename(loc, key, newName)
 	}
 	if _, err := s.bucketClient(ctx, op, loc); err != nil {
 		return "", err
@@ -497,6 +506,9 @@ func bkCopyTags(ctx context.Context, c *storage.Client, bucket, key, version str
 // by Retry.
 func (s *Service) Delete(sel Selection) (string, error) {
 	const op = "Delete"
+	if s.isWebDAV(sel.AccountID) {
+		return s.webdavDelete(sel)
+	}
 	scope, err := bkBuildScope(op, sel, true, false)
 	if err != nil {
 		return "", err

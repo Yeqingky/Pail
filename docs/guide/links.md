@@ -16,6 +16,8 @@ Select an object, right-click it and open **Copy link**. The submenu holds:
 
 The same commands are in the command palette. The inspector shows the **URI** and the **URL** of the selected object, and its **CDN URL** when there is one.
 
+WebDAV accounts have no presigned URLs, S3 URIs or CDN links; **Copy URL** returns the object's address on the server.
+
 ## Presigned URLs
 
 A presigned URL lets anyone who has it download an object, or upload to a key, without an account, until it expires.

@@ -16,6 +16,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"github.com/DejavuMoe/Pail/internal/storage"
+	"github.com/DejavuMoe/Pail/internal/webdav"
 )
 
 const (
@@ -61,6 +62,24 @@ func (s *Service) Buckets(ctx context.Context, accountID string) ([]Bucket, erro
 	// The client is built before the named buckets are looked at, so that a
 	// locked vault or a missing secret is reported here, as for a listed
 	// account, and not only when a bucket is opened.
+	if s.isWebDAV(accountID) {
+		c, err := s.webdavClient(ctx, accountID)
+		if err != nil {
+			return nil, classify(op, err)
+		}
+		root, err := c.Stat(ctx, "")
+		if err != nil {
+			return nil, classifyDAV(op, err)
+		}
+		if !root.Collection {
+			return nil, invalid(op, "the WebDAV endpoint is not a folder")
+		}
+		name, err := s.webdavRootOf(accountID)
+		if err != nil {
+			return nil, err
+		}
+		return []Bucket{{Name: name}}, nil
+	}
 	c, err := s.storageClient(ctx, accountID)
 	if err != nil {
 		return nil, classify(op, err)
@@ -96,6 +115,9 @@ func (s *Service) Buckets(ctx context.Context, accountID string) ([]Bucket, erro
 // binary); sorting is the UI's job.
 func (s *Service) List(ctx context.Context, loc Location, opt ListOptions) (Page, error) {
 	const op = "List"
+	if s.isWebDAV(loc.AccountID) {
+		return s.listWebDAV(ctx, op, loc, opt)
+	}
 	c, err := s.bucketClient(ctx, op, loc)
 	if err != nil {
 		return Page{}, err
@@ -176,6 +198,9 @@ func (s *Service) Head(ctx context.Context, loc Location, key, versionID string)
 	const op = "Head"
 	if key == "" {
 		return ObjectInfo{}, invalid(op, "key is required")
+	}
+	if s.isWebDAV(loc.AccountID) {
+		return s.headWebDAV(ctx, op, loc, key, versionID)
 	}
 	c, err := s.bucketClient(ctx, op, loc)
 	if err != nil {
@@ -270,6 +295,9 @@ func (s *Service) OpenObject(ctx context.Context, loc Location, key, versionID s
 	if key == "" {
 		return nil, 0, invalid(op, "key is required")
 	}
+	if s.isWebDAV(loc.AccountID) {
+		return s.openWebDAV(ctx, op, loc, key, versionID)
+	}
 	c, err := s.bucketClient(ctx, op, loc)
 	if err != nil {
 		return nil, 0, err
@@ -311,6 +339,9 @@ func (s *Service) PresignURL(ctx context.Context, loc Location, key, versionID, 
 	if method == "PUT" && versionID != "" {
 		return "", invalid(op, "a PUT URL cannot target a version")
 	}
+	if s.isWebDAV(loc.AccountID) {
+		return "", opErr(op, ErrUnsupported, "WebDAV accounts have no presigned URLs; use the object's public link")
+	}
 	c, err := s.bucketClient(ctx, op, loc)
 	if err != nil {
 		return "", err
@@ -339,8 +370,11 @@ func (s *Service) PublicURL(loc Location, key string) string {
 	rec, ok := s.accountLocked(loc.AccountID)
 	region := s.bucketRegion[loc.AccountID+"/"+loc.Bucket]
 	s.mu.Unlock()
-	if !ok || loc.Bucket == "" {
+	if !ok || loc.Bucket == "" || key == "" {
 		return ""
+	}
+	if rec.Provider == ProviderWebDAV {
+		return webdav.URLFor(rec.Endpoint, key)
 	}
 	if region == "" {
 		region = s.AccountRegion(loc.AccountID)
@@ -396,6 +430,22 @@ func (s *Service) CreateFolder(ctx context.Context, loc Location, name string) e
 	case strings.ContainsAny(name, "\x00\r\n"):
 		return invalid(op, "folder name contains control characters")
 	}
+	if s.isWebDAV(loc.AccountID) {
+		if err := checkLocation(op, loc, true); err != nil {
+			return err
+		}
+		c, err := s.webdavClient(ctx, loc.AccountID)
+		if err != nil {
+			return err
+		}
+		if err := c.Mkcol(ctx, loc.Prefix+name); err != nil {
+			if webdav.IsExists(err) {
+				return opErr(op, ErrConflict, "folder %q already exists", name)
+			}
+			return classifyDAV(op, err)
+		}
+		return nil
+	}
 	c, err := s.bucketClient(ctx, op, loc)
 	if err != nil {
 		return err
@@ -404,4 +454,13 @@ func (s *Service) CreateFolder(ctx context.Context, loc Location, name string) e
 		return classify(op, err)
 	}
 	return nil
+}
+
+// locURL names a location in a task detail: an s3:// URI for S3 accounts,
+// webdav:// for a WebDAV endpoint.
+func (s *Service) locURL(loc Location) string {
+	if s.isWebDAV(loc.AccountID) {
+		return davURL(loc)
+	}
+	return bkURL(loc)
 }

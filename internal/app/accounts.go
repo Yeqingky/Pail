@@ -105,7 +105,7 @@ func normalizeAccount(a Account) (Account, error) {
 		}
 	}
 	switch a.Provider {
-	case ProviderAWS, ProviderS3:
+	case ProviderAWS, ProviderS3, ProviderWebDAV:
 	default:
 		return a, fmt.Errorf("unknown provider %q", a.Provider)
 	}
@@ -115,8 +115,28 @@ func normalizeAccount(a Account) (Account, error) {
 			u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(a.Endpoint, "?#") {
 			return a, errors.New("endpoint must be an http(s) URL without credentials, query or fragment")
 		}
-	} else if a.Provider == ProviderS3 {
-		return a, errors.New("an endpoint is required for S3-compatible providers")
+	} else if a.Provider == ProviderS3 || a.Provider == ProviderWebDAV {
+		return a, errors.New("an endpoint is required for this provider")
+	}
+	if a.Provider == ProviderWebDAV {
+		// WebDAV has no region, path-style addressing, checksums, requester
+		// pays or roles; settings saved under another provider are dropped.
+		a.Region, a.PathStyle, a.RequesterPays = "", false, false
+		a.Profile, a.RoleARN, a.ExternalID, a.RoleSessionName = "", "", "", ""
+		a.Buckets = nil
+		switch a.Credentials {
+		case CredStatic, CredAnonymous:
+		default:
+			return a, errors.New("WebDAV accounts use a user name and password, or anonymous access")
+		}
+		if a.Credentials == CredStatic {
+			if a.AccessKeyID == "" {
+				return a, errors.New("a user name is required for WebDAV")
+			}
+			if strings.Contains(a.AccessKeyID, ":") {
+				return a, errors.New(`a WebDAV user name cannot contain ":"`)
+			}
+		}
 	}
 	switch a.ProxyMode {
 	case ProxyGlobal, ProxyDirect:
@@ -142,6 +162,9 @@ func normalizeAccount(a Account) (Account, error) {
 	case storage.ChecksumAuto, storage.ChecksumWhenRequired, storage.ChecksumWhenSupported:
 	default:
 		return a, fmt.Errorf("unknown checksum mode %q", a.ChecksumMode)
+	}
+	if a.Provider == ProviderWebDAV {
+		a.ChecksumMode = storage.ChecksumAuto
 	}
 
 	switch a.Credentials {
@@ -522,6 +545,9 @@ func (s *Service) TestAccount(ctx context.Context, a Account, sec *Secrets) erro
 		if proxy, err = s.proxyAddress(ctx, s.Settings().Proxy); err != nil {
 			return classify(op, err)
 		}
+	}
+	if a.Provider == ProviderWebDAV {
+		return s.webdavTestAcct(ctx, a, secrets, proxy)
 	}
 	c, err := storage.New(ctx, storageConfig(a, secrets, proxy, s.Settings().HTTP1Only))
 	if err != nil {

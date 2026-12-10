@@ -4,6 +4,12 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 
 All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- WebDAV accounts: browsing, uploads and downloads, folders, delete, rename, and copy or move within the endpoint, with a connection test and anonymous access. A WebDAV endpoint appears as one bucket, named after the last part of its path or its host. Versions, ACLs, tags, storage classes, encryption, presigned URLs, bucket settings, multipart listings, folder sizes and sync jobs are not available for WebDAV accounts.
+
 ## [0.9.2] - 2026-12-08
 
 ### Changed

@@ -46,7 +46,7 @@ func TestWelcomeShownWithoutAccounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := attach(t, env, "light")
-	h.mustHave("Connect an S3 account", "Add account")
+	h.mustHave("Connect a storage account", "Add account")
 	h.mustNotHave("BUCKETS", "Name", "Transfers")
 	h.snap("welcome-light")
 	h.mustClick("Add account")
@@ -87,6 +87,19 @@ func TestAccountDialogValidation(t *testing.T) {
 	if h.a.afOpenSig.Peek() {
 		t.Fatal("Cancel left the dialog open")
 	}
+}
+
+func TestAccountDialogWebDAV(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "light")
+	h.a.openAccountForm(false)
+	h.a.af.update(func(f *acctState) {
+		f.provider, f.name, f.endpoint = 2, "Nextcloud", "https://dav.example.com/files/alice"
+		f.access, f.secret, f.creds = "alice", "secret", core.CredStatic
+	})
+	h.settle()
+	h.mustHave("Endpoint", "User name", "Password", "WebDAV")
+	h.mustNotHave("Path-style addressing", "Access key ID", "Session token (optional)")
 }
 
 func TestAccountTestConnectionSuccessAndFailure(t *testing.T) {
@@ -557,4 +570,19 @@ func TestBucketListRequestEndsWithItsAccount(t *testing.T) {
 	h.a.stop() // what close does first
 	wait(ended, "canceled as the app closed")
 	h.env.Srv.Inject(nil)
+}
+
+func TestAccountFormBuildsWebDAV(t *testing.T) {
+	f := acctState{name: "dav", provider: 2, endpoint: "https://dav.example.com/alice",
+		creds: core.CredStatic, access: "alice", secret: "secret"}
+	ac, sec := f.build()
+	if ac.Provider != core.ProviderWebDAV || ac.Endpoint != "https://dav.example.com/alice" ||
+		ac.AccessKeyID != "alice" || ac.Region != "" || ac.PathStyle || sec == nil || sec.SecretAccessKey != "secret" {
+		t.Fatalf("built %+v, %+v", ac, sec)
+	}
+	f.creds, f.access, f.secret = core.CredAnonymous, "", ""
+	ac, sec = f.build()
+	if ac.Credentials != core.CredAnonymous || ac.AccessKeyID != "" || sec != nil {
+		t.Fatalf("anonymous built %+v, %+v", ac, sec)
+	}
 }

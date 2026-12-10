@@ -212,6 +212,13 @@ func credChoices() []choice {
 	}
 }
 
+func davCredChoices() []choice {
+	return []choice{
+		{core.CredStatic, locales.AcctCredWebDAV()},
+		{core.CredAnonymous, locales.AcctCredAnonymous()},
+	}
+}
+
 func checksumChoices() []choice {
 	return []choice{
 		{"auto", locales.AcctChecksumAuto()},
@@ -236,6 +243,9 @@ func (a *app) openAccountForm(edit bool) {
 		f.provider = 0
 		if ac.Provider == core.ProviderS3 {
 			f.provider = 1
+		}
+		if ac.Provider == core.ProviderWebDAV {
+			f.provider = 2
 		}
 		f.name, f.endpoint, f.region, f.path = ac.Name, ac.Endpoint, ac.Region, ac.PathStyle
 		f.regionEdited = true
@@ -272,7 +282,7 @@ func (f acctState) fieldErrors() map[string]string {
 	if strings.TrimSpace(f.name) == "" {
 		e["name"] = locales.AcctErrName()
 	}
-	if f.provider == 1 {
+	if f.provider != 0 {
 		ep := strings.TrimSpace(f.endpoint)
 		u, err := url.Parse(ep)
 		switch {
@@ -282,13 +292,24 @@ func (f acctState) fieldErrors() map[string]string {
 			e["endpoint"] = locales.AcctErrEndpointScheme()
 		}
 	}
+	if f.provider == 2 && f.creds == core.CredStatic && strings.Contains(strings.TrimSpace(f.access), ":") {
+		e["access"] = locales.AcctErrUsernameColon()
+	}
 	switch f.creds {
 	case core.CredStatic:
 		if strings.TrimSpace(f.access) == "" {
-			e["access"] = locales.AcctErrAccess()
+			if f.provider == 2 {
+				e["access"] = locales.AcctErrUsername()
+			} else {
+				e["access"] = locales.AcctErrAccess()
+			}
 		}
 		if f.secret == "" && !(f.editing != "" && f.hasSec) {
-			e["secret"] = locales.AcctErrSecret()
+			if f.provider == 2 {
+				e["secret"] = locales.AcctErrPassword()
+			} else {
+				e["secret"] = locales.AcctErrSecret()
+			}
 		}
 		if f.secret == "" && f.session != "" {
 			e["session"] = locales.AcctErrSession()
@@ -307,14 +328,16 @@ func (f acctState) fieldErrors() map[string]string {
 			e["proxy"] = locales.AcctErrProxyUser()
 		}
 	}
-	if _, err := core.NormalizeCDNURL(f.cdnURL); err != nil {
-		e["cdn"] = cdnErrText(err)
-	}
-	if _, err := core.NormalizeCDNBuckets(splitList(f.cdnBuckets)); err != nil {
-		e["cdnBuckets"] = strings.TrimPrefix(err.Error(), "CDN buckets: ")
-	}
-	if _, err := core.ParseAccountBuckets(splitEntries(f.buckets)); err != nil {
-		e["buckets"] = strings.TrimPrefix(err.Error(), "buckets: ")
+	if f.provider != 2 {
+		if _, err := core.NormalizeCDNURL(f.cdnURL); err != nil {
+			e["cdn"] = cdnErrText(err)
+		}
+		if _, err := core.NormalizeCDNBuckets(splitList(f.cdnBuckets)); err != nil {
+			e["cdnBuckets"] = strings.TrimPrefix(err.Error(), "CDN buckets: ")
+		}
+		if _, err := core.ParseAccountBuckets(splitEntries(f.buckets)); err != nil {
+			e["buckets"] = strings.TrimPrefix(err.Error(), "buckets: ")
+		}
 	}
 	if r := strings.TrimSpace(f.roleARN); r != "" && !strings.HasPrefix(r, "arn:") {
 		e["role"] = locales.AcctErrRole()
@@ -353,10 +376,17 @@ func (f acctState) build() (core.Account, *core.Secrets) {
 	}
 	// Both callers run fieldErrors first, which refuses entries that do not parse.
 	ac.Buckets, _ = core.ParseAccountBuckets(splitEntries(f.buckets))
-	if f.provider == 1 {
+	switch f.provider {
+	case 1:
 		ac.Provider = core.ProviderS3
 		ac.Endpoint = strings.TrimSpace(f.endpoint)
 		ac.PathStyle = f.path
+	case 2:
+		ac.Provider = core.ProviderWebDAV
+		ac.Endpoint = strings.TrimSpace(f.endpoint)
+		ac.Region, ac.PathStyle, ac.ChecksumMode = "", false, "auto"
+		ac.RoleARN, ac.ExternalID, ac.RoleSessionName = "", "", ""
+		ac.RequesterPays = false
 	}
 	if f.proxyMode == core.ProxyCustom {
 		ac.ProxyURL = strings.TrimSpace(f.proxyURL)
@@ -692,8 +722,20 @@ func (a *app) accountFields(st *formStore[acctState]) {
 	})
 
 	formFieldHelp(locales.AcctProvider(), locales.AcctProviderHelp(), "", func() {
-		segmented(providerSig, locales.AcctProvider(), lit("AWS"), locales.AcctS3Compatible).OnChange(
-			storeSet(st, providerSig, func(f *acctState) *int { return &f.provider }, func(f *acctState) { f.test = testIdle }))
+		segmented(providerSig, locales.AcctProvider(), lit("AWS"), locales.AcctS3Compatible, locales.AcctWebDAV).OnChange(
+			storeSet(st, providerSig, func(f *acctState) *int { return &f.provider }, func(f *acctState) {
+				f.test = testIdle
+				if f.provider == 2 {
+					// WebDAV keeps no S3 or AWS settings.
+					f.region, f.path = "", false
+					f.buckets, f.cdnURL, f.cdnBuckets = "", "", ""
+					f.roleARN, f.externalID, f.roleName = "", "", ""
+					f.checksum, f.reqPays = "auto", false
+					if f.creds != core.CredStatic && f.creds != core.CredAnonymous {
+						f.creds = core.CredStatic
+					}
+				}
+			}))
 	})
 	formField(locales.CommonName(), errOf("name"), func() {
 		inputBox(nameSig, locales.CommonName(), locales.AcctNamePlaceholder(), inputOpts{
@@ -701,7 +743,7 @@ func (a *app) accountFields(st *formStore[acctState]) {
 			focus:     !first.missing,
 		}).OnChange(storeSet(st, nameSig, func(f *acctState) *string { return &f.name }, nil))
 	})
-	ui.Show(func() bool { return providerSig.Get() == 1 }, func() {
+	ui.Show(func() bool { return providerSig.Get() != 0 }, func() {
 		formFieldHelp(locales.AcctEndpoint(), locales.AcctEndpointHelp(), errOf("endpoint"), func() {
 			inputBox(endpointSig, locales.AcctEndpoint(), "https://s3.example.com", inputOpts{
 				invalidFn: hasErr("endpoint"),
@@ -709,35 +751,42 @@ func (a *app) accountFields(st *formStore[acctState]) {
 			}).OnChange(storeSet(st, endpointSig, func(f *acctState) *string { return &f.endpoint }, nil))
 		})
 	})
-	formFieldHelp(locales.CommonRegion(), locales.AcctRegionHelp(), "", func() {
-		in := inputBox(regionSig, locales.CommonRegion(), "", inputOpts{})
-		in.Placeholder(regionPh.Get)
-		in.OnChange(storeSet(st, regionSig, func(f *acctState) *string { return &f.region }, func(f *acctState) { f.regionEdited = true }))
+	ui.Show(func() bool { return providerSig.Get() != 2 }, func() {
+		formFieldHelp(locales.CommonRegion(), locales.AcctRegionHelp(), "", func() {
+			in := inputBox(regionSig, locales.CommonRegion(), "", inputOpts{})
+			in.Placeholder(regionPh.Get)
+			in.OnChange(storeSet(st, regionSig, func(f *acctState) *string { return &f.region }, func(f *acctState) { f.regionEdited = true }))
+		})
 	})
 	ui.Show(func() bool { return providerSig.Get() == 1 }, func() {
 		switchRowHelp(locales.AcctPathStyle(), locales.AcctPathStyleHelp(), pathSig).OnChange(
 			storeSet(st, pathSig, func(f *acctState) *bool { return &f.path }, nil))
-	})
-	formFieldHelp(locales.AcctBuckets(), locales.AcctBucketsHelp(), errOf("buckets"), func() {
-		inputBox(bucketsSig, locales.AcctBuckets(), locales.AcctBucketsAll(), inputOpts{
-			invalidFn: hasErr("buckets"),
-			mono:      true,
-		}).OnChange(storeSet(st, bucketsSig, func(f *acctState) *string { return &f.buckets }, nil))
-	})
-	formFieldHelp(locales.AcctCDNURL(), locales.AcctCDNURLHelp(), errOf("cdn"), func() {
-		inputBox(cdnURLSig, locales.AcctCDNURL(), "https://cdn.example.com", inputOpts{
-			invalidFn: hasErr("cdn"),
-			mono:      true,
-		}).OnChange(storeSet(st, cdnURLSig, func(f *acctState) *string { return &f.cdnURL }, nil))
-	})
-	formFieldHelp(locales.AcctCDNBuckets(), locales.AcctCDNBucketsHelp(), errOf("cdnBuckets"), func() {
-		inputBox(cdnBucketsSig, locales.AcctCDNBuckets(), locales.AcctAllBuckets(), inputOpts{
-			invalidFn: hasErr("cdnBuckets"),
-			mono:      true,
-		}).OnChange(storeSet(st, cdnBucketsSig, func(f *acctState) *string { return &f.cdnBuckets }, nil))
+		formFieldHelp(locales.AcctBuckets(), locales.AcctBucketsHelp(), errOf("buckets"), func() {
+			inputBox(bucketsSig, locales.AcctBuckets(), locales.AcctBucketsAll(), inputOpts{
+				invalidFn: hasErr("buckets"),
+				mono:      true,
+			}).OnChange(storeSet(st, bucketsSig, func(f *acctState) *string { return &f.buckets }, nil))
+		})
+		formFieldHelp(locales.AcctCDNURL(), locales.AcctCDNURLHelp(), errOf("cdn"), func() {
+			inputBox(cdnURLSig, locales.AcctCDNURL(), "https://cdn.example.com", inputOpts{
+				invalidFn: hasErr("cdn"),
+				mono:      true,
+			}).OnChange(storeSet(st, cdnURLSig, func(f *acctState) *string { return &f.cdnURL }, nil))
+		})
+		formFieldHelp(locales.AcctCDNBuckets(), locales.AcctCDNBucketsHelp(), errOf("cdnBuckets"), func() {
+			inputBox(cdnBucketsSig, locales.AcctCDNBuckets(), locales.AcctAllBuckets(), inputOpts{
+				invalidFn: hasErr("cdnBuckets"),
+				mono:      true,
+			}).OnChange(storeSet(st, cdnBucketsSig, func(f *acctState) *string { return &f.cdnBuckets }, nil))
+		})
 	})
 	formFieldHelp(locales.AcctCredentials(), locales.AcctCredentialsHelp(), "", func() {
-		selectBox(locales.AcctCredentials(), credsSig, credChoices(), 0).OnChange(
+		selectBoxFn(locales.AcctCredentials(), credsSig, func() []choice {
+			if providerSig.Get() == 2 {
+				return davCredChoices()
+			}
+			return credChoices()
+		}, 0).OnChange(
 			storeSet(st, credsSig, func(f *acctState) *string { return &f.creds }, func(f *acctState) {
 				if f.regionEdited {
 					return
@@ -754,7 +803,29 @@ func (a *app) accountFields(st *formStore[acctState]) {
 				}
 			}))
 	})
-	ui.Show(func() bool { return credsSig.Get() == core.CredStatic }, func() {
+	ui.Show(func() bool { return credsSig.Get() == core.CredStatic && providerSig.Get() == 2 }, func() {
+		formField(locales.AcctUsername(), errOf("access"), func() {
+			inputBox(accessSig, locales.AcctUsername(), "alice", inputOpts{
+				invalidFn: hasErr("access"),
+				mono:      true,
+			}).OnChange(storeSet(st, accessSig, func(f *acctState) *string { return &f.access }, nil))
+		})
+		formField(locales.AcctPassword(), errOf("secret"), func() {
+			in := inputBox(secretSig, locales.AcctPassword(), "", inputOpts{
+				invalidFn: hasErr("secret"),
+				password:  true,
+				focus:     first.missing,
+			})
+			in.Placeholder(func() string {
+				if keepSecret.Get() {
+					return locales.AcctKeepSecret()
+				}
+				return ""
+			})
+			in.OnChange(storeSet(st, secretSig, func(f *acctState) *string { return &f.secret }, nil))
+		})
+	})
+	ui.Show(func() bool { return credsSig.Get() == core.CredStatic && providerSig.Get() != 2 }, func() {
 		formField(locales.AcctAccessKeyID(), errOf("access"), func() {
 			inputBox(accessSig, locales.AcctAccessKeyID(), "AKIA…", inputOpts{
 				invalidFn: hasErr("access"),
@@ -826,28 +897,30 @@ func (a *app) accountFields(st *formStore[acctState]) {
 		st.Update(func(f *acctState) { f.advanced = !f.advanced })
 	})
 	ui.Show(advancedSig, func() {
-		formFieldHelp(locales.AcctRoleARN(), locales.AcctRoleARNHelp(), errOf("role"), func() {
-			inputBox(roleARNSig, locales.AcctRoleARN(), "arn:aws:iam::123456789012:role/…", inputOpts{
-				invalidFn: hasErr("role"),
-				mono:      true,
-			}).OnChange(storeSet(st, roleARNSig, func(f *acctState) *string { return &f.roleARN }, nil))
-		})
-		formFieldHelp(locales.AcctExternalID(), locales.AcctExternalIDHelp(), "", func() {
-			inputBox(externalIDSig, locales.AcctExternalID(), "", inputOpts{mono: true}).OnChange(
-				storeSet(st, externalIDSig, func(f *acctState) *string { return &f.externalID }, nil))
-		})
-		formFieldHelp(locales.AcctSessionName(), locales.AcctSessionNameHelp(), "", func() {
-			inputBox(roleNameSig, locales.AcctSessionName(), "Pail", inputOpts{}).OnChange(
-				storeSet(st, roleNameSig, func(f *acctState) *string { return &f.roleName }, nil))
-		})
-		formFieldHelp(locales.AcctChecksumMode(), locales.AcctChecksumModeHelp(), "", func() {
-			selectBox(locales.AcctChecksumMode(), checksumSig, checksumChoices(), 0).OnChange(
-				storeSet(st, checksumSig, func(f *acctState) *string { return &f.checksum }, nil))
+		ui.Show(func() bool { return providerSig.Get() != 2 }, func() {
+			formFieldHelp(locales.AcctRoleARN(), locales.AcctRoleARNHelp(), errOf("role"), func() {
+				inputBox(roleARNSig, locales.AcctRoleARN(), "arn:aws:iam::123456789012:role/…", inputOpts{
+					invalidFn: hasErr("role"),
+					mono:      true,
+				}).OnChange(storeSet(st, roleARNSig, func(f *acctState) *string { return &f.roleARN }, nil))
+			})
+			formFieldHelp(locales.AcctExternalID(), locales.AcctExternalIDHelp(), "", func() {
+				inputBox(externalIDSig, locales.AcctExternalID(), "", inputOpts{mono: true}).OnChange(
+					storeSet(st, externalIDSig, func(f *acctState) *string { return &f.externalID }, nil))
+			})
+			formFieldHelp(locales.AcctSessionName(), locales.AcctSessionNameHelp(), "", func() {
+				inputBox(roleNameSig, locales.AcctSessionName(), "Pail", inputOpts{}).OnChange(
+					storeSet(st, roleNameSig, func(f *acctState) *string { return &f.roleName }, nil))
+			})
+			formFieldHelp(locales.AcctChecksumMode(), locales.AcctChecksumModeHelp(), "", func() {
+				selectBox(locales.AcctChecksumMode(), checksumSig, checksumChoices(), 0).OnChange(
+					storeSet(st, checksumSig, func(f *acctState) *string { return &f.checksum }, nil))
+			})
+			switchRowHelp(locales.AcctRequesterPays(), locales.AcctRequesterPaysHelp(), reqPaysSig).OnChange(
+				storeSet(st, reqPaysSig, func(f *acctState) *bool { return &f.reqPays }, nil))
 		})
 		switchRowHelp(locales.AcctSkipTLS(), locales.AcctSkipTLSHelp(), skipTLSSig).OnChange(
 			storeSet(st, skipTLSSig, func(f *acctState) *bool { return &f.skipTLS }, nil))
-		switchRowHelp(locales.AcctRequesterPays(), locales.AcctRequesterPaysHelp(), reqPaysSig).OnChange(
-			storeSet(st, reqPaysSig, func(f *acctState) *bool { return &f.reqPays }, nil))
 		formFieldHelp(locales.AcctProxy(), locales.AcctProxyHelp(), errOf("proxy"), func() {
 			selectBox(locales.AcctProxy(), proxyModeSig, proxyModeChoices(), 0).OnChange(
 				storeSet(st, proxyModeSig, func(f *acctState) *string { return &f.proxyMode }, nil))

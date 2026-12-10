@@ -30,12 +30,12 @@ type accountFlags struct {
 }
 
 func (f *accountFlags) register(fs *flag.FlagSet) {
-	fs.StringVar(&f.provider, "provider", "", "aws or s3 (default: s3 with --endpoint, else aws)")
-	fs.StringVar(&f.endpoint, "endpoint", "", "endpoint URL of an S3-compatible service")
+	fs.StringVar(&f.provider, "provider", "", "aws, s3 or webdav (default: s3 with --endpoint, else aws)")
+	fs.StringVar(&f.endpoint, "endpoint", "", "endpoint URL of an S3-compatible service or a WebDAV folder")
 	fs.StringVar(&f.region, "region", "", "region (default: profile region or us-east-1 for profile/default credentials)")
 	fs.BoolVar(&f.pathStyle, "path-style", false, "address buckets as endpoint/bucket instead of bucket.endpoint")
 	fs.StringVar(&f.credentials, "credentials", "", "static, profile, default or anonymous (default: static, or profile with --profile)")
-	fs.StringVar(&f.accessKeyID, "access-key-id", "", "access key ID (not secret) for static credentials")
+	fs.StringVar(&f.accessKeyID, "access-key-id", "", "access key ID (not secret) for static credentials; the user name for WebDAV")
 	fs.StringVar(&f.profile, "profile", "", "AWS profile name from shared config/credentials files (including aws login --profile)")
 	fs.StringVar(&f.roleARN, "role-arn", "", "role to assume (arn:...)")
 	fs.StringVar(&f.externalID, "external-id", "", "external ID for the assumed role")
@@ -48,7 +48,7 @@ func (f *accountFlags) register(fs *flag.FlagSet) {
 	fs.Var(&f.cdnBuckets, "cdn-bucket", "bucket served by the CDN (repeatable; add an empty value to clear the list)")
 	fs.Var(&f.buckets, "bucket", "a bucket the account shows instead of listing them, as NAME or NAME/folder/, for keys that cannot list buckets (repeatable; add an empty value to clear the list)")
 	fs.BoolVar(&f.noTest, "no-test", false, "add: save without testing the connection first")
-	fs.BoolVar(&f.secretStdin, "secret-stdin", false, "read the secret access key from one line of stdin instead of asking on the terminal")
+	fs.BoolVar(&f.secretStdin, "secret-stdin", false, "read the secret access key (or WebDAV password) from one line of stdin instead of asking on the terminal")
 	fs.BoolVar(&f.setSecret, "set-secret", false, "edit: replace the stored secret access key (asked on the terminal or read with --secret-stdin)")
 	fs.BoolVar(&f.askSession, "ask-session-token", false, "also read a session token (the line after the secret, or a second prompt)")
 	fs.StringVar(&f.rename, "rename", "", "edit: new account name")
@@ -237,7 +237,11 @@ func (c *cli) readSecretLine(prompt, what string, fromStdin, allowEmpty bool) (s
 
 // readAccountSecrets asks for the secret access key and, with ask, a session token.
 func (c *cli) readAccountSecrets(f *accountFlags) (*app.Secrets, error) {
-	key, err := c.readSecretLine("Secret access key: ", "secret access key", f.secretStdin, false)
+	label, what := "Secret access key: ", "secret access key"
+	if strings.EqualFold(f.provider, app.ProviderWebDAV) {
+		label, what = "Password: ", "password"
+	}
+	key, err := c.readSecretLine(label, what, f.secretStdin, false)
 	if err != nil {
 		return nil, err
 	}

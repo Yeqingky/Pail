@@ -109,7 +109,7 @@ func TestSetupLinkOnFirstRun(t *testing.T) {
 	h := attach(t, env, "light")
 	link := core.SetupLink{Name: "Quant", Provider: core.ProviderS3, Endpoint: env.Srv.URL, PathStyle: true, Buckets: []string{"acme-analytics"}}.URL()
 	h.tt.SetClipboard("  " + link + "\n")
-	h.mustHave("Connect an S3 account", "Add account", "Add from setup link…")
+	h.mustHave("Connect a storage account", "Add account", "Add from setup link…")
 	h.snap("welcome-link-light")
 	h.mustClick("Add from setup link…")
 	if !h.a.links.paste.isOpen() || h.a.links.paste.st().Peek().text != link {

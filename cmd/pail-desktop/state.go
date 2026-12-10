@@ -791,6 +791,11 @@ func (a *app) flushOutput() {
 	}
 }
 
+// webdavAccount reports whether the selected account speaks WebDAV.
+func (a *app) webdavAccount() bool {
+	return a.account().Provider == core.ProviderWebDAV
+}
+
 func (a *app) account() Account {
 	for _, ac := range a.accountsSig.Peek() {
 		if ac.ID == a.accountIDSig.Peek() {

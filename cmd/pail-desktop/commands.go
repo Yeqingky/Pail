@@ -338,9 +338,11 @@ func commandTable() []command {
 			Enabled: func(a *app) bool { return deletedOn(a) && len(a.rowsSig.Peek()) > 0 }, Run: func(a *app) { a.restoreAll() }},
 		{ID: "refresh", Label: locales.Messages.CmdRefresh, Icon: "refresh-cw", Chords: []chord{{0, ui.KeyF5, "F5"}, {ui.Cmd, ui.KeyR, "Ctrl+R"}}, Accel: "F5",
 			Enabled: (*app).browsing, Run: func(a *app) { a.reload() }},
-		{ID: "foldersize", Label: locales.Messages.CmdFolderSize, Icon: "calculator", Visible: liveBrowsing, Enabled: canSizeSelection,
+		{ID: "foldersize", Label: locales.Messages.CmdFolderSize, Icon: "calculator",
+			Visible: func(a *app) bool { return liveBrowsing(a) && !a.webdavAccount() }, Enabled: canSizeSelection,
 			Run: func(a *app) { a.sizeFolders(a.selectedFolders()) }},
-		{ID: "foldersizes", Label: locales.Messages.CmdFolderSizes, Icon: "calculator", Enabled: canSizeShown,
+		{ID: "foldersizes", Label: locales.Messages.CmdFolderSizes, Icon: "calculator",
+			Visible: func(a *app) bool { return !a.webdavAccount() }, Enabled: canSizeShown,
 			Run: func(a *app) { a.sizeFolders(a.shownFolders()) }},
 		{ID: "selectall", Label: locales.Messages.CmdSelectAll, Icon: "check-check", Chords: []chord{{ui.Cmd, ui.KeyA, "Ctrl+A"}},
 			Enabled: func(a *app) bool { return a.browsing() && len(a.rowsSig.Peek()) > 0 }, Run: func(a *app) { a.selectAll() }},
@@ -351,7 +353,8 @@ func commandTable() []command {
 			Enabled: func(a *app) bool { return a.browsing() && a.canGoUp() }, Run: func(a *app) { a.up() }},
 		{ID: "copykey", Label: locales.Messages.CmdCopyKey, Icon: "key-round", Enabled: oneSelected,
 			Run: func(a *app) { a.copyText(a.selectedKeys()[0]); a.toast(locales.CmdKeyCopied()) }},
-		{ID: "copyuri", Label: locales.Messages.CmdCopyUri, Icon: "link", Enabled: oneSelected,
+		{ID: "copyuri", Label: locales.Messages.CmdCopyUri, Icon: "link",
+			Visible: func(a *app) bool { return !a.webdavAccount() }, Enabled: oneSelected,
 			Run: func(a *app) { a.copyText(a.objectURI(a.selectedKeys()[0])); a.toast(locales.CmdUriCopied()) }},
 		{ID: "copyurl", Label: locales.Messages.CmdCopyUrl, Icon: "link", Enabled: oneObject,
 			Run: func(a *app) { a.copyText(a.objectURL(a.selectedKeys()[0])); a.toast(locales.CmdUrlCopied()) }},
@@ -359,13 +362,17 @@ func commandTable() []command {
 			Run: func(a *app) { a.copyCDN() }},
 		{ID: "opencdn", Label: locales.Messages.CmdOpenCdn, Icon: "external-link", Visible: bucketHasCDN, Enabled: oneCDNObject,
 			Run: func(a *app) { a.openCDN() }},
-		{ID: "copysigned", Label: locales.Messages.CmdCopySigned, Icon: "link", Enabled: hasObjectSelection,
+		{ID: "copysigned", Label: locales.Messages.CmdCopySigned, Icon: "link",
+			Visible: func(a *app) bool { return !a.webdavAccount() }, Enabled: hasObjectSelection,
 			Run: func(a *app) { a.openSigned(a.signedObjects(), "") }},
-		{ID: "storageclass", Label: locales.Messages.CmdStorageClass, Icon: "layers", Visible: liveBrowsing, Enabled: liveSelection,
+		{ID: "storageclass", Label: locales.Messages.CmdStorageClass, Icon: "layers",
+			Visible: func(a *app) bool { return liveBrowsing(a) && !a.webdavAccount() }, Enabled: liveSelection,
 			Run: func(a *app) { a.openRewriteSelection(false) }},
-		{ID: "encryption", Label: locales.Messages.CmdEncryption, Icon: "file-lock", Visible: liveBrowsing, Enabled: liveSelection,
+		{ID: "encryption", Label: locales.Messages.CmdEncryption, Icon: "file-lock",
+			Visible: func(a *app) bool { return liveBrowsing(a) && !a.webdavAccount() }, Enabled: liveSelection,
 			Run: func(a *app) { a.openRewriteSelection(true) }},
-		{ID: "restorearchive", Label: locales.Messages.CmdRestoreArchive, Icon: "history", Visible: liveBrowsing, Enabled: liveSelection,
+		{ID: "restorearchive", Label: locales.Messages.CmdRestoreArchive, Icon: "history",
+			Visible: func(a *app) bool { return liveBrowsing(a) && !a.webdavAccount() }, Enabled: liveSelection,
 			Run: func(a *app) { a.openArchiveRestore() }},
 		{ID: "invalidate", Label: locales.Messages.CmdInvalidate, Icon: "cloud", Visible: awsBrowsing, Enabled: liveSelection,
 			Run: func(a *app) { a.openInvalidation(invalidationPaths(a.selectedKeys())) }},
@@ -375,9 +382,13 @@ func commandTable() []command {
 			Run: func(a *app) { a.toggleTransfers() }},
 		{ID: "search", Label: locales.Messages.CmdSearch, Icon: "search", Chords: []chord{{ui.Cmd, ui.KeyF, "Ctrl+F"}}, Accel: "CmdOrCtrl+F",
 			Enabled: (*app).browsing, Run: (*app).openFilter},
-		{ID: "newbucket", Label: locales.Messages.CmdNewBucket, Icon: "plus", Enabled: (*app).hasAccount, Run: func(a *app) { a.openNewBucket() }},
-		{ID: "bucketsettings", Label: locales.Messages.CmdBucketSettings, Icon: "sliders-horizontal", Enabled: (*app).browsing,
-			Run: func(a *app) { a.openBucketSettings(a.scopeSig.Peek().Bucket) }},
+		{ID: "newbucket", Label: locales.Messages.CmdNewBucket, Icon: "plus",
+			Visible: func(a *app) bool { return !a.webdavAccount() },
+			Enabled: func(a *app) bool { return a.hasAccount() && !a.webdavAccount() }, Run: func(a *app) { a.openNewBucket() }},
+		{ID: "bucketsettings", Label: locales.Messages.CmdBucketSettings, Icon: "sliders-horizontal",
+			Visible: func(a *app) bool { return !a.webdavAccount() },
+			Enabled: func(a *app) bool { return a.browsing() && !a.webdavAccount() },
+			Run:     func(a *app) { a.openBucketSettings(a.scopeSig.Peek().Bucket) }},
 		{ID: "vault.lock", Label: locales.Messages.CmdVaultLock, Icon: "lock", Visible: (*app).vaultMode,
 			Enabled: func(a *app) bool { return a.vaultMode() && a.vu.st().Peek().state.Unlocked }, Run: (*app).lockVault},
 		{ID: "vault.unlock", Label: locales.Messages.CmdVaultUnlock, Icon: "lock-open", Visible: (*app).vaultMode,
@@ -403,6 +414,10 @@ func commandTable() []command {
 	}
 	for i := range cmds {
 		c := &cmds[i]
+		if c.ID == "tool.multipart" || c.ID == "tool.sync" {
+			// WebDAV has neither multipart uploads nor sync jobs.
+			c.Visible = func(a *app) bool { return !a.webdavAccount() }
+		}
 		if g, ok := commandGroups[c.ID]; ok {
 			c.Group = g
 		} else if strings.HasPrefix(c.ID, "tool.") {

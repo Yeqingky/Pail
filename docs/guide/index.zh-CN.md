@@ -1,6 +1,6 @@
 # 概览
 
-Pail 由一个桌面应用和一个命令行工具组成，用来管理 Amazon S3 以及 Cloudflare R2、Wasabi、MinIO 等兼容 S3 的存储。它在 Windows、macOS 和 Linux 上运行，以 MIT 许可证免费开源。
+Pail 由一个桌面应用和一个命令行工具组成，用来管理 Amazon S3、Cloudflare R2、Wasabi、MinIO 等兼容 S3 的存储，以及 WebDAV 服务器。它在 Windows、macOS 和 Linux 上运行，以 MIT 许可证免费开源。
 
 ## 下载的内容
 
@@ -23,7 +23,7 @@ Windows 有安装程序，macOS 有磁盘映像，Linux 有带 `install.sh` 的�
 
 ## 支持的服务
 
-Pail 支持 Amazon S3、Cloudflare R2、Wasabi、MinIO、VersityGW，以及其他提供 S3 API 的服务。除 Amazon S3 外，都以兼容 S3 账户的形式添加，填写服务的端点即可。
+Pail 支持 Amazon S3、Cloudflare R2、Wasabi、MinIO、VersityGW，以及其他提供 S3 API 的服务。除 Amazon S3 外，都以兼容 S3 账户的形式添加，填写服务的端点即可。Nextcloud 等 WebDAV 服务器可以添加为 WebDAV 账户，见 [连接存储](connect.md#webdav)。
 
 已知限制见 [更新日志](../../CHANGELOG.zh-CN.md)。
 

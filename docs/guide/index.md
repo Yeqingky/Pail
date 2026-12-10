@@ -1,6 +1,6 @@
 # Overview
 
-Pail is a desktop app and a command-line tool for Amazon S3 and other S3-compatible storage, such as Cloudflare R2, Wasabi and MinIO. It runs on Windows, macOS and Linux and is free and open source under the MIT License.
+Pail is a desktop app and a command-line tool for Amazon S3, other S3-compatible storage such as Cloudflare R2, Wasabi and MinIO, and WebDAV servers. It runs on Windows, macOS and Linux and is free and open source under the MIT License.
 
 ## What you download
 
@@ -23,7 +23,7 @@ There are no 32-bit builds.
 
 ## Supported services
 
-Pail supports Amazon S3, Cloudflare R2, Wasabi, MinIO, VersityGW and other services that offer the S3 API. Add any of them except Amazon S3 as an S3-compatible account with its endpoint.
+Pail supports Amazon S3, Cloudflare R2, Wasabi, MinIO, VersityGW and other services that offer the S3 API. Add any of them except Amazon S3 as an S3-compatible account with its endpoint. WebDAV servers such as Nextcloud can be added as WebDAV accounts; see [Connect storage](connect.md#webdav).
 
 Known limitations are listed in the [changelog](../../CHANGELOG.md).
 
