@@ -440,8 +440,8 @@ func (a *app) toolList() {
 		for _, id := range toolIDs {
 			id := id
 			ui.Show(func() bool {
-				if id == "sync" || id == "multipart" {
-					// WebDAV has neither sync jobs nor multipart uploads.
+				if webdavHidesTool(id) {
+					// WebDAV has no sync jobs, multipart uploads or CloudFront.
 					a.accountIDSig.Get()
 					a.accountsSig.Get()
 					if a.webdavAccount() {

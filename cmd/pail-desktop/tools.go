@@ -18,6 +18,15 @@ var toolInfo = map[string]struct{ title, line func() string }{
 	"settings":   {locales.ToolsSettingsTitle, locales.ToolsSettingsLine},
 }
 
+// webdavHidesTool reports whether tool id belongs to S3 accounts only.
+func webdavHidesTool(id string) bool {
+	switch id {
+	case "sync", "cloudfront", "multipart":
+		return true
+	}
+	return false
+}
+
 // toolText is the title and the subtitle line of tool id in the language shown
 // now; an unknown tool shows its id.
 func toolText(id string) (title, line string) {

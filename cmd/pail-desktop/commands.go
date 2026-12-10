@@ -414,8 +414,8 @@ func commandTable() []command {
 	}
 	for i := range cmds {
 		c := &cmds[i]
-		if c.ID == "tool.multipart" || c.ID == "tool.sync" {
-			// WebDAV has neither multipart uploads nor sync jobs.
+		if tool, ok := strings.CutPrefix(c.ID, "tool."); ok && webdavHidesTool(tool) {
+			// WebDAV has no sync jobs, multipart uploads or CloudFront.
 			c.Visible = func(a *app) bool { return !a.webdavAccount() }
 		}
 		if g, ok := commandGroups[c.ID]; ok {

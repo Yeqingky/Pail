@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 
 	core "github.com/DejavuMoe/Pail/internal/app"
 	"github.com/DejavuMoe/Pail/internal/s3test"
+	"github.com/DejavuMoe/Pail/internal/webdavtest"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -100,6 +102,27 @@ func TestAccountDialogWebDAV(t *testing.T) {
 	h.settle()
 	h.mustHave("Endpoint", "User name", "Password", "WebDAV")
 	h.mustNotHave("Path-style addressing", "Access key ID", "Session token (optional)")
+}
+
+func TestWebDAVHidesCloudFrontAndS3Tools(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, "light")
+	srv := webdavtest.New()
+	dav := httptest.NewServer(srv.Handler())
+	t.Cleanup(dav.Close)
+	ac, err := h.env.Svc.SaveAccount(core.Account{Name: "WebDAV", Provider: core.ProviderWebDAV,
+		Endpoint: dav.URL, Credentials: core.CredAnonymous}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.a.refreshAccounts()
+	h.a.selectAccount(ac.ID)
+	h.settle()
+	h.mustHave("Upload rules", "MIME types", "Settings")
+	h.mustNotHave("CloudFront", "Sync jobs", "Multipart uploads")
+	if h.a.cmdShown(h.a.cmd("tool.cloudfront")) {
+		t.Error("the CloudFront command still shows for WebDAV")
+	}
 }
 
 func TestAccountTestConnectionSuccessAndFailure(t *testing.T) {
