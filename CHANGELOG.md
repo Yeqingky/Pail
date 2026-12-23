@@ -8,7 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
-- WebDAV accounts: browsing, uploads and downloads, folders, delete, rename, and copy or move within the endpoint, with a connection test and anonymous access. A WebDAV endpoint appears as one bucket, named after the last part of its path or its host. Versions, ACLs, tags, storage classes, encryption, presigned URLs, bucket settings, multipart listings, folder sizes and sync jobs are not available for WebDAV accounts.
+- WebDAV accounts: browsing, uploads and downloads, folders, delete, rename, and copy or move within the endpoint, with a connection test and anonymous access. The sidebar shows the endpoint's folders as a tree, without files; a single click expands a folder and a double click opens it. The inspector shows Overview only, without a URL. A WebDAV endpoint appears as one bucket, named after the last part of its path or its host. Versions, ACLs, tags, storage classes, encryption, presigned URLs, bucket settings, multipart listings, folder sizes and sync jobs are not available for WebDAV accounts.
 
 ## [0.9.2] - 2026-12-08
 

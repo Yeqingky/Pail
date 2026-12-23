@@ -104,25 +104,59 @@ func TestAccountDialogWebDAV(t *testing.T) {
 	h.mustNotHave("Path-style addressing", "Access key ID", "Session token (optional)")
 }
 
-func TestWebDAVHidesCloudFrontAndS3Tools(t *testing.T) {
+func TestWebDAVSidebarAndInspector(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, "light")
 	srv := webdavtest.New()
+	srv.Base = "/dav"
+	srv.SeedDir("pc")
+	srv.SeedDir("pc/pics")
+	srv.SeedDir("pe")
+	srv.SeedFile("readme.txt", []byte("hello"))
 	dav := httptest.NewServer(srv.Handler())
 	t.Cleanup(dav.Close)
 	ac, err := h.env.Svc.SaveAccount(core.Account{Name: "WebDAV", Provider: core.ProviderWebDAV,
-		Endpoint: dav.URL, Credentials: core.CredAnonymous}, nil)
+		Endpoint: dav.URL + "/dav", Credentials: core.CredAnonymous}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.a.refreshAccounts()
 	h.a.selectAccount(ac.ID)
 	h.settle()
-	h.mustHave("Upload rules", "MIME types", "Settings")
-	h.mustNotHave("CloudFront", "Sync jobs", "Multipart uploads")
+	// The sidebar is a tree of the endpoint's folders, not its synthetic bucket.
+	h.mustHave("FOLDERS", "pc", "pe", "Upload rules", "MIME types", "Settings")
+	h.mustNotHave("BUCKETS", "pics", "CloudFront", "Sync jobs", "Multipart uploads")
+	if r := h.rectOf("pc"); r.X > 300 {
+		t.Errorf("the folder pc is at x=%.0f, not in the sidebar", r.X)
+	}
 	if h.a.cmdShown(h.a.cmd("tool.cloudfront")) {
 		t.Error("the CloudFront command still shows for WebDAV")
 	}
+	// The inspector of an object shows Overview only, and no URL.
+	h.mustClick("readme.txt")
+	h.settle()
+	h.mustHave("Overview", "Key")
+	h.mustNotHave("Headers", "Tags", "Permissions", "Versions", "URI", "URL")
+
+	// A single click expands the folder without leaving the browser; the child
+	// folder appears under it.
+	h.mustClick("pc")
+	h.waitFor("pc expanded", func() bool {
+		n := h.a.dav.Nodes["pc/"]
+		return n != nil && n.Expanded && n.Loaded
+	})
+	h.mustHave("pics")
+	if p := h.a.scopeSig.Peek().Prefix; p != "" {
+		t.Errorf("a single click entered %q", p)
+	}
+	// A double click enters it.
+	r := h.rectOf("pc")
+	h.tt.PressButton(r.Center(), 0, 2)
+	h.tt.ReleaseButton(r.Center(), 0)
+	h.tt.Frame()
+	h.waitFor("pc opened", func() bool { return h.a.scopeSig.Peek().Prefix == "pc/" })
+	h.settle()
+	h.mustHave("pics")
 }
 
 func TestAccountTestConnectionSuccessAndFailure(t *testing.T) {

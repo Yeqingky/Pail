@@ -285,6 +285,11 @@ type appNav struct {
 	navIs *ui.Selector[string]
 	// bucketRows is the sidebar's list of buckets while it is mounted.
 	bucketRows *ui.ListElement[any, string]
+	// dav is the WebDAV folder tree; davRowsSig is what the sidebar shows of
+	// it and davBusySig whether a folder is loading (dav_tree.go).
+	dav        davTreeState
+	davRowsSig *ui.Signal[[]davRow]
+	davBusySig *ui.Signal[bool]
 }
 
 // appListing is the open folder: what was loaded, and the rows the table
@@ -546,6 +551,8 @@ func newAppNav() appNav {
 		toolSig:         sigOf(""),
 		cmdLinks:        sigOf(0),
 		scopeSig:        sigOf(Scope{}),
+		davRowsSig:      ui.NewSignalFunc([]davRow(nil), slices.Equal),
+		davBusySig:      sigOf(false),
 	}
 }
 

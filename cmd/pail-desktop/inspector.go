@@ -22,10 +22,26 @@ var inspectorTabs = []struct {
 	{"Versions", "history", locales.InspectorTabVersions},
 }
 
+// inspectorTab is the tab the body shows. WebDAV objects have no S3 headers,
+// tags, permissions or versions, so they always show Overview.
+func (a *app) inspectorTab() int {
+	a.accountIDSig.Get()
+	a.accountsSig.Get()
+	if a.webdavAccount() {
+		return 0
+	}
+	return a.inspTabSig.Get()
+}
+
 // inspectorTabBar is a 40px strip of 28x28 icon tabs; the active one is
 // Text-colored with a 2px Accent underline.
 func (a *app) inspectorTabBar() {
 	tabs := ui.TabsBase(a.inspTabSig)
+	dav := ui.NewMemo(func() bool {
+		a.accountIDSig.Get()
+		a.accountsSig.Get()
+		return a.webdavAccount()
+	})
 	// 9 in, so the first 14px icon (7 inside its 28px tab) stands on the body's
 	// 16px edge.
 	line := newMarkGroup()
@@ -33,23 +49,25 @@ func (a *app) inspectorTabBar() {
 		for i, t := range inspectorTabs {
 			idx := i
 			t := t
-			on := func() bool { return a.inspTabSig.Get() == idx }
-			tab := tabs.Tab().
-				Label(func() string { return t.label() }).
-				Tooltip(func() string { return t.label() }).
-				Style(
-					style.Width(28), style.Height(28), style.Radius(RadiusControl),
-					style.Align(style.Center), style.Justify(style.Center),
-					style.Hover(style.Background(style.Palette.SurfaceHover)),
-					style.Checked(style.Background(style.Transparent)),
-				)
-			tab.Children(func() {
-				ui.Icon(icons.Get(t.icon)).Style(
-					style.FontSize(14),
-					style.TextColor(style.Palette.TextMuted),
-					style.When(on, style.TextColor(style.Palette.Text)),
-				)
-				tabIndicator(line, idx, on, tab)
+			ui.Show(func() bool { return idx == 0 || !dav.Get() }, func() {
+				on := func() bool { return a.inspectorTab() == idx }
+				tab := tabs.Tab().
+					Label(func() string { return t.label() }).
+					Tooltip(func() string { return t.label() }).
+					Style(
+						style.Width(28), style.Height(28), style.Radius(RadiusControl),
+						style.Align(style.Center), style.Justify(style.Center),
+						style.Hover(style.Background(style.Palette.SurfaceHover)),
+						style.Checked(style.Background(style.Transparent)),
+					)
+				tab.Children(func() {
+					ui.Icon(icons.Get(t.icon)).Style(
+						style.FontSize(14),
+						style.TextColor(style.Palette.TextMuted),
+						style.When(on, style.TextColor(style.Palette.Text)),
+					)
+					tabIndicator(line, idx, on, tab)
+				})
 			})
 		}
 	})
@@ -98,7 +116,7 @@ func (a *app) inspectorBody() {
 	ui.DynamicOn(func() bodyKey {
 		a.rowsSig.Get()
 		del := a.deletedModeSig.Get()
-		tab := a.inspTabSig.Get()
+		tab := a.inspectorTab()
 		n := a.selectedCount()
 		key, _ := a.soleSelected()
 		switch {
@@ -230,11 +248,17 @@ func (a *app) currentFolderSummary() {
 func (a *app) folderOverview(key string) {
 	ent := a.entryMemo(key)
 	headerLine("folder", func() string { return ent.Get().Name }, locales.InspectorFolder)
-	kvTable(
-		kvEntry{label: locales.CommonPrefix, value: func() string { return ent.Get().Key }, mono: true, cp: copyFieldOf(locales.CommonPrefix)},
-		kvEntry{label: locales.InspectorUri, value: func() string { a.scopeSig.Get(); return a.objectURI(ent.Get().Key) }, mono: true,
-			cp: kvCopy{locales.InspectorCopyUri, locales.InspectorCopiedUri}},
-	)
+	ui.Column().Style(style.Gap(8)).Children(func() {
+		kvLines(kvEntry{label: locales.CommonPrefix, value: func() string { return ent.Get().Key }, mono: true, cp: copyFieldOf(locales.CommonPrefix)})
+		ui.Show(func() bool {
+			a.accountIDSig.Get()
+			a.accountsSig.Get()
+			return !a.webdavAccount()
+		}, func() {
+			kvLines(kvEntry{label: locales.InspectorUri, value: func() string { a.scopeSig.Get(); return a.objectURI(ent.Get().Key) }, mono: true,
+				cp: kvCopy{locales.InspectorCopyUri, locales.InspectorCopiedUri}})
+		})
+	})
 	a.folderSizeDetail(key)
 }
 
@@ -441,8 +465,14 @@ func (a *app) overviewTab(key string, ent *ui.Memo[Entry]) {
 			kvRow(locales.InspectorVersionId, versionID.Get, true, kvCopy{locales.InspectorCopyVersionId, locales.InspectorCopiedVersionId})
 		})
 		kvRow(locales.CommonKey, lit(key), true, kvCopy{locales.InspectorCopyKey, locales.InspectorCopiedKey})
-		kvRow(locales.InspectorUri, func() string { a.scopeSig.Get(); return a.objectURI(key) }, true, kvCopy{locales.InspectorCopyUri, locales.InspectorCopiedUri})
-		kvRow(locales.InspectorUrl, func() string { a.scopeSig.Get(); return a.objectURL(key) }, true, kvCopy{locales.InspectorCopyUrl, locales.InspectorCopiedUrl})
+		ui.Show(func() bool {
+			a.accountIDSig.Get()
+			a.accountsSig.Get()
+			return !a.webdavAccount()
+		}, func() {
+			kvRow(locales.InspectorUri, func() string { a.scopeSig.Get(); return a.objectURI(key) }, true, kvCopy{locales.InspectorCopyUri, locales.InspectorCopiedUri})
+			kvRow(locales.InspectorUrl, func() string { a.scopeSig.Get(); return a.objectURL(key) }, true, kvCopy{locales.InspectorCopyUrl, locales.InspectorCopiedUrl})
+		})
 		ui.Show(notEmpty(cdn), func() {
 			kvLong(locales.InspectorCdnUrl, cdn.Get, func() {
 				copyButton(kvCopy{locales.InspectorCopyCdnUrl, locales.InspectorCopiedCdnUrl}, cdn.Get)

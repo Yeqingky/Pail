@@ -48,6 +48,7 @@ func (a *app) openAccount(id string) {
 	a.accountSwitched()
 	a.clearListing()
 	a.stopBuckets()
+	a.davResetTree()
 	a.setBucketsLoad(false)
 	if id != "" {
 		a.loadBuckets(true)
@@ -199,6 +200,7 @@ func (a *app) openBucket(name string) {
 func (a *app) openScope(s Scope) {
 	a.setScope(s)
 	a.setSearch("")
+	a.davFollow(s)
 	a.clearListing()
 	a.listScope()
 }

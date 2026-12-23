@@ -255,19 +255,53 @@ func (a *app) bucketList() {
 		}
 		return out
 	}, sameBuckets)
+	webdav := ui.NewMemo(func() bool {
+		a.accountIDSig.Get()
+		a.accountsSig.Get()
+		return a.webdavAccount()
+	})
+	// A WebDAV endpoint is a tree of folders, rooted at the endpoint and with
+	// its root hidden: the sidebar shows its children, and their children when
+	// a folder is expanded.
+	davRows := ui.NewMemoFunc(func() []davRow {
+		if !webdav.Get() {
+			return nil
+		}
+		rows := a.davRowsSig.Get()
+		filter := strings.ToLower(strings.TrimSpace(a.bucketFilterSig.Get()))
+		if filter == "" {
+			return rows
+		}
+		var out []davRow
+		for _, r := range rows {
+			if strings.Contains(strings.ToLower(r.Name), filter) {
+				out = append(out, r)
+			}
+		}
+		return out
+	}, slices.Equal)
 
 	ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		sidebarLabel(func() string {
+			if webdav.Get() {
+				return locales.SidebarFolders()
+			}
 			return locales.SidebarBuckets()
 		}, func() int {
+			if webdav.Get() {
+				return len(davRows.Get())
+			}
 			return len(a.bucketsSig.Get())
 		}, func() {
-			busySpinner(a.bucketsLoadSig.Get, 12, 0)
+			busySpinner(func() bool {
+				if webdav.Get() {
+					return a.davBusySig.Get() || a.loadingSig.Get()
+				}
+				return a.bucketsLoadSig.Get()
+			}, 12, 0)
 			ui.Show(func() bool {
 				// buckets are a WebDAV endpoint, not something to create
-				a.accountIDSig.Get()
-				a.accountsSig.Get()
-				return hasAccount.Get() && !a.webdavAccount()
+				return hasAccount.Get() && !webdav.Get()
 			}, func() {
 				iconButton(icons.Get("plus"), locales.SidebarNewBucket).OnClick(func() {
 					a.openNewBucket()
@@ -276,7 +310,13 @@ func (a *app) bucketList() {
 		})
 		// Its edge on the rows' fills (8), its icon on their icons (16).
 		ui.Box().Style(s.Margin(0, 8, 8, 8)).Children(func() {
-			searchBox(a.bucketFilterSig, &a.filterEl, locales.SidebarFilterBuckets, locales.SidebarFilterBuckets, 0, icons.Get("search"), icons.Get("x"))
+			label := func() string {
+				if webdav.Get() {
+					return locales.SidebarFilterFolders()
+				}
+				return locales.SidebarFilterBuckets()
+			}
+			searchBox(a.bucketFilterSig, &a.filterEl, label, label, 0, icons.Get("search"), icons.Get("x"))
 		})
 		ui.Show(func() bool { return a.bucketsErrSig.Get() != "" }, func() {
 			ui.Dynamic(func() {
@@ -316,99 +356,206 @@ func (a *app) bucketList() {
 				})
 			})
 		})
-		ui.Show(func() bool { return len(filteredBuckets.Get()) == 0 && len(a.bucketsSig.Get()) > 0 }, func() {
+		ui.Show(func() bool {
+			return !webdav.Get() && len(filteredBuckets.Get()) == 0 && len(a.bucketsSig.Get()) > 0
+		}, func() {
 			ui.Text(func() string {
 				return locales.SidebarNoMatching()
 			}).Style(secondaryText, s.Padding(8, 16))
 		})
 		ui.Show(func() bool {
-			return len(a.bucketsSig.Get()) == 0 && !a.bucketsLoadSig.Get() && a.bucketsErrSig.Get() == "" && hasAccount.Get()
+			return len(a.bucketsSig.Get()) == 0 && !a.bucketsLoadSig.Get() && a.bucketsErrSig.Get() == "" && hasAccount.Get() && !webdav.Get()
 		}, func() {
 			ui.Text(func() string {
 				return locales.SidebarNoBuckets()
+			}).Style(secondaryText, s.Padding(8, 16))
+		})
+		ui.Show(func() bool {
+			return webdav.Get() && len(davRows.Get()) == 0 && len(a.davRowsSig.Get()) > 0
+		}, func() {
+			ui.Text(func() string {
+				return locales.SidebarNoMatchingFolders()
+			}).Style(secondaryText, s.Padding(8, 16))
+		})
+		ui.Show(func() bool {
+			return webdav.Get() && len(a.davRowsSig.Get()) == 0 && !a.davBusySig.Get() && !a.loadingSig.Get() &&
+				a.bucketsErrSig.Get() == "" && hasAccount.Get()
+		}, func() {
+			ui.Text(func() string {
+				return locales.SidebarNoFolders()
 			}).Style(secondaryText, s.Padding(8, 16))
 		})
 		// The rows are made only while in view, and two beyond each edge: an
 		// account of ten thousand buckets costs what one of a hundred does.
 		// A row is a *Bucket (stableRows), so that the list shares the one ui.List
 		// of anys with the tool tables.
-		list = ui.List(stableRows(filteredBuckets.Get, sidebarKey, sameBucket), func(r any) string { return r.(*Bucket).Name }, func(r any, _ ui.ListRow) {
-			b := *r.(*Bucket)
-			a.vc.builds.bucketRows++
-			a.vc.bucketRowsLive++
-			ui.OnCleanup(func() { a.vc.bucketRowsLive-- })
-			name := b.Name
-			prefix := b.Prefix
-			bRegion := b.Region
-			labelFn := func() string {
-				a.accountsSig.Get() // the alias (bucketLabel)
-				a.accountIDSig.Get()
-				label := a.bucketLabel(name)
-				if prefix != "" && label == name {
-					// Several folders of buckets tell apart by their paths; an
-					// alias the user gave stands for both.
-					label = name + "/" + prefix
+		ui.Show(func() bool { return !webdav.Get() }, func() {
+			list = ui.List(stableRows(filteredBuckets.Get, sidebarKey, sameBucket), func(r any) string { return r.(*Bucket).Name }, func(r any, _ ui.ListRow) {
+				b := *r.(*Bucket)
+				a.vc.builds.bucketRows++
+				a.vc.bucketRowsLive++
+				ui.OnCleanup(func() { a.vc.bucketRowsLive-- })
+				name := b.Name
+				prefix := b.Prefix
+				bRegion := b.Region
+				labelFn := func() string {
+					a.accountsSig.Get() // the alias (bucketLabel)
+					a.accountIDSig.Get()
+					label := a.bucketLabel(name)
+					if prefix != "" && label == name {
+						// Several folders of buckets tell apart by their paths; an
+						// alias the user gave stands for both.
+						label = name + "/" + prefix
+					}
+					return label
 				}
-				return label
-			}
-			regionFn := func() string {
-				a.accountsSig.Get()
-				a.accountIDSig.Get()
-				return rowRegion(bRegion, a.account().Region)
-			}
-			tipFn := func() string {
-				a.accountsSig.Get()
-				a.accountIDSig.Get()
-				tip := a.bucketTip(name)
-				if bRegion != "" {
-					tip += " · " + bRegion
+				regionFn := func() string {
+					a.accountsSig.Get()
+					a.accountIDSig.Get()
+					return rowRegion(bRegion, a.account().Region)
 				}
-				if prefix != "" { // a named bucket opens in this folder
-					tip += " · " + prefix
+				tipFn := func() string {
+					a.accountsSig.Get()
+					a.accountIDSig.Get()
+					tip := a.bucketTip(name)
+					if bRegion != "" {
+						tip += " · " + bRegion
+					}
+					if prefix != "" { // a named bucket opens in this folder
+						tip += " · " + prefix
+					}
+					return tip
 				}
-				return tip
-			}
-			item := a.sidebarItem("b:"+name, icons.Get("database"), labelFn, regionFn, nil).Tooltip(tipFn)
-			a.contextMenu(item, menuSpec{name: func() string { return locales.MenuBucketActions(name) }}, func(m *menuBuilder) {
-				m.Item(locales.SidebarOpen(), func() { a.openBucket(name) }).Icon("folder-open")
-				if !a.webdavAccount() {
-					m.Item(locales.SidebarBucketSettings(), func() { a.openBucketSettings(name) }).Icon("sliders-horizontal")
+				item := a.sidebarItem("b:"+name, icons.Get("database"), labelFn, regionFn, nil).Tooltip(tipFn)
+				a.contextMenu(item, menuSpec{name: func() string { return locales.MenuBucketActions(name) }}, func(m *menuBuilder) {
+					m.Item(locales.SidebarOpen(), func() { a.openBucket(name) }).Icon("folder-open")
+					if !a.webdavAccount() {
+						m.Item(locales.SidebarBucketSettings(), func() { a.openBucketSettings(name) }).Icon("sliders-horizontal")
+					}
+					m.Item(locales.SidebarSetAlias(), func() { a.openAliasDialog(name) }).Icon("pencil")
+					m.Separator()
+					m.Item(locales.SidebarDownloadBucket(), func() { a.downloadBucket(name) }).Icon("download")
+					if !a.webdavAccount() {
+						m.Item(locales.SidebarCopyContents(), func() { a.openBucketCopy(name, false) }).Icon("copy")
+						m.Item(locales.SidebarMoveContents(), func() { a.openBucketCopy(name, true) }).Icon("arrow-left-right")
+					}
+					m.Separator()
+					if !a.webdavAccount() {
+						m.Item(locales.SidebarChangeClass(), func() {
+							a.openRewrite(false, rewriteScope{loc: a.bucketRoot(name), all: true})
+						}).Icon("layers")
+						m.Item(locales.SidebarChangeEncryption(), func() {
+							a.openRewrite(true, rewriteScope{loc: a.bucketRoot(name), all: true})
+						}).Icon("file-lock")
+					}
+					if a.cfAvailable() {
+						m.Item(locales.SidebarInvalidateCloudFront(), func() { a.invalidateBucket(name) }).Icon("cloud")
+					}
+					// Emptying and deleting the bucket on the service are in
+					// Bucket settings › Empty or delete, not one click away here.
+					m.Separator()
+					m.Item(locales.SidebarCopyName(), func() {
+						a.copyText(name)
+						a.toast(locales.SidebarBucketNameCopied())
+					}).Icon("tag")
+				})
+			}).RowHeight(sidebarRowH).Overscan(2).Label(locales.SidebarBuckets).Style(s.Grow(1), s.MinHeight(0))
+			list.ScrollbarInsets(s.Pad(0, 2, 0, 0)) // as paneScroll's
+			a.bucketRows = list
+			ui.OnCleanup(func() {
+				if a.bucketRows == list {
+					a.bucketRows = nil
 				}
-				m.Item(locales.SidebarSetAlias(), func() { a.openAliasDialog(name) }).Icon("pencil")
-				m.Separator()
-				m.Item(locales.SidebarDownloadBucket(), func() { a.downloadBucket(name) }).Icon("download")
-				if !a.webdavAccount() {
-					m.Item(locales.SidebarCopyContents(), func() { a.openBucketCopy(name, false) }).Icon("copy")
-					m.Item(locales.SidebarMoveContents(), func() { a.openBucketCopy(name, true) }).Icon("arrow-left-right")
-				}
-				m.Separator()
-				if !a.webdavAccount() {
-					m.Item(locales.SidebarChangeClass(), func() {
-						a.openRewrite(false, rewriteScope{loc: a.bucketRoot(name), all: true})
-					}).Icon("layers")
-					m.Item(locales.SidebarChangeEncryption(), func() {
-						a.openRewrite(true, rewriteScope{loc: a.bucketRoot(name), all: true})
-					}).Icon("file-lock")
-				}
-				if a.cfAvailable() {
-					m.Item(locales.SidebarInvalidateCloudFront(), func() { a.invalidateBucket(name) }).Icon("cloud")
-				}
-				// Emptying and deleting the bucket on the service are in
-				// Bucket settings › Empty or delete, not one click away here.
-				m.Separator()
-				m.Item(locales.SidebarCopyName(), func() {
-					a.copyText(name)
-					a.toast(locales.SidebarBucketNameCopied())
-				}).Icon("tag")
 			})
-		}).RowHeight(sidebarRowH).Overscan(2).Label(locales.SidebarBuckets).Style(s.Grow(1), s.MinHeight(0))
-		list.ScrollbarInsets(s.Pad(0, 2, 0, 0)) // as paneScroll's
-		a.bucketRows = list
-		ui.OnCleanup(func() {
-			if a.bucketRows == list {
-				a.bucketRows = nil
-			}
 		})
+		ui.Show(webdav.Get, func() {
+			davList := ui.List(stableRows(davRows.Get, func(r davRow) string { return r.Path }, func(p, q davRow) bool { return p == q }),
+				func(r any) string { return r.(*davRow).Path }, func(r any, _ ui.ListRow) {
+					a.davRow(r.(*davRow))
+				}).RowHeight(sidebarRowH).Overscan(2).Label(locales.SidebarFolders).Style(s.Grow(1), s.MinHeight(0))
+			davList.ScrollbarInsets(s.Pad(0, 2, 0, 0))
+			a.bucketRows = davList
+			ui.OnCleanup(func() {
+				if a.bucketRows == davList {
+					a.bucketRows = nil
+				}
+			})
+		})
+	})
+}
+
+// davRow is one row of the WebDAV folder tree: a button that expands the
+// folder on a click, with the list's activation entering it on a double click.
+func (a *app) davRow(r *davRow) {
+	a.vc.builds.bucketRows++
+	a.vc.bucketRowsLive++
+	ui.OnCleanup(func() { a.vc.bucketRowsLive-- })
+	path, name := r.Path, r.Name
+	on := ui.NewMemo(func() bool {
+		a.toolSig.Get()
+		if a.toolSig.Peek() != "" {
+			return false
+		}
+		a.scopeSig.Get()
+		return a.scopeSig.Peek().Prefix == path
+	})
+	row := ui.ButtonBase().Key("p:"+path).Label(func() string { return name }).
+		Checked(on).
+		Tooltip(func() string { return path }).
+		OnPointer(func(ev ui.PointerEvent) {
+			if ev.Button != 0 || ev.Kind != ui.PointerPress {
+				return
+			}
+			if ev.Clicks >= 2 {
+				a.davActivate(path)
+			} else {
+				a.davClick(path)
+			}
+		}).
+		OnKey(func(ev ui.KeyEvent) bool {
+			switch ev.Key {
+			case ui.KeyEnter:
+				a.davActivate(path)
+				return true
+			case ui.KeySpace:
+				a.davClick(path)
+				return true
+			}
+			return false
+		}).
+		Style(
+			s.Height(sidebarRowH), s.Margin(0, 8),
+			s.Padding(0, 8, 0, 8+float32(r.Depth)*14),
+			s.Gap(6), s.Radius(RadiusControl), s.Align(s.Center),
+			s.Hover(s.Background(s.Palette.SurfaceHover)),
+			s.Checked(s.Background(s.Transparent)),
+		)
+	ringInside(row)
+	row.Children(func() {
+		rowMark(&a.navMark, "p:"+path, on.Get, row)
+		switch {
+		case r.Loading:
+			ui.Spinner().Style(s.Width(12), s.Height(12), s.NoShrink(true))
+		case r.Err != "":
+			ui.Icon(icons.Get("circle-alert")).Style(
+				s.FontSize(12), s.TextColor(s.Palette.Danger), s.NoShrink(true),
+			).Tooltip(r.Err)
+		case !r.Loaded || r.HasChildren:
+			chevron := "chevron-right"
+			if r.Expanded {
+				chevron = "chevron-down"
+			}
+			ui.Icon(icons.Get(chevron)).Style(s.FontSize(12), s.TextColor(ldTextSubtle), s.NoShrink(true))
+		default:
+			ui.Box().Style(s.Width(12), s.NoShrink(true))
+		}
+		ui.Icon(icons.Get("folder")).Style(
+			s.FontSize(14), s.TextColor(s.Palette.TextMuted),
+			s.When(on, s.TextColor(s.Palette.Text)),
+		)
+		ui.Text(name).Style(
+			s.FontSize(sizeBody), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Grow(1), s.MinWidth(0),
+		)
 	})
 }
 

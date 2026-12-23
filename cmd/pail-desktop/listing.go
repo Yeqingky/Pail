@@ -19,6 +19,7 @@ func (a *app) reload() {
 	if a.scopeSig.Peek().Bucket != "" {
 		a.dropSizes(a.scopeSig.Peek())
 	}
+	a.davReloadCurrent()
 	a.listScope()
 }
 

@@ -102,9 +102,9 @@ On the command line these are `--role-arn`, `--external-id` and `--role-session-
 
 ### WebDAV
 
-A WebDAV account appears as one bucket, named after the last part of the endpoint's path or after its host. Its credentials are a user name and password (`--access-key-id` and the secret), or **Anonymous** for a server that allows it. Choose the folder to work in by entering it in the endpoint, for example `https://dav.example.com/alice/`.
+A WebDAV account appears as one bucket, named after the last part of the endpoint's path or after its host. The sidebar shows its folders as a tree, without files; a single click expands a folder and a double click opens it. Its credentials are a user name and password (`--access-key-id` and the secret), or **Anonymous** for a server that allows it. Choose the folder to work in by entering it in the endpoint, for example `https://dav.example.com/alice/`.
 
-Pail supports folders and files for browsing, uploads and downloads, new folders, rename, copy, move and delete. Versions, ACLs, tags, storage classes, encryption, presigned URLs, bucket settings, multipart upload lists, folder sizes and sync jobs are S3 features and are not available for WebDAV. Upload rules apply their content headers and compression; metadata, storage class and encryption rules are refused.
+Pail supports folders and files for browsing, uploads and downloads, new folders, rename, copy, move and delete. The inspector shows Overview only, without a URL. Versions, ACLs, tags, storage classes, encryption, presigned URLs, bucket settings, multipart upload lists, folder sizes and sync jobs are S3 features and are not available for WebDAV. Upload rules apply their content headers and compression; metadata, storage class and encryption rules are refused.
 
 ### Advanced options
 

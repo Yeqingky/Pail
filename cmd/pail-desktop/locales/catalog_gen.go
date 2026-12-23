@@ -11662,6 +11662,30 @@ func (msgs Messages) SidebarFilterBuckets() string {
 	return Catalog.Format(msgs.locale, "sidebarFilterBuckets", nil)
 }
 
+// SidebarFilterFolders says "Filter folders"
+// in the language the app shows.
+func SidebarFilterFolders() string {
+	return i18n.Say(func(l string) string { return In(l).SidebarFilterFolders() })
+}
+
+// SidebarFilterFolders says "Filter folders"
+// in the language of msgs.
+func (msgs Messages) SidebarFilterFolders() string {
+	return Catalog.Format(msgs.locale, "sidebarFilterFolders", nil)
+}
+
+// SidebarFolders says "FOLDERS"
+// in the language the app shows.
+func SidebarFolders() string {
+	return i18n.Say(func(l string) string { return In(l).SidebarFolders() })
+}
+
+// SidebarFolders says "FOLDERS"
+// in the language of msgs.
+func (msgs Messages) SidebarFolders() string {
+	return Catalog.Format(msgs.locale, "sidebarFolders", nil)
+}
+
 // SidebarInvalidateCloudFront says "Invalidate CloudFront…"
 // in the language the app shows.
 func SidebarInvalidateCloudFront() string {
@@ -11734,6 +11758,18 @@ func (msgs Messages) SidebarNoBuckets() string {
 	return Catalog.Format(msgs.locale, "sidebarNoBuckets", nil)
 }
 
+// SidebarNoFolders says "No folders in this folder"
+// in the language the app shows.
+func SidebarNoFolders() string {
+	return i18n.Say(func(l string) string { return In(l).SidebarNoFolders() })
+}
+
+// SidebarNoFolders says "No folders in this folder"
+// in the language of msgs.
+func (msgs Messages) SidebarNoFolders() string {
+	return Catalog.Format(msgs.locale, "sidebarNoFolders", nil)
+}
+
 // SidebarNoMatching says "No matching buckets"
 // in the language the app shows.
 func SidebarNoMatching() string {
@@ -11744,6 +11780,18 @@ func SidebarNoMatching() string {
 // in the language of msgs.
 func (msgs Messages) SidebarNoMatching() string {
 	return Catalog.Format(msgs.locale, "sidebarNoMatching", nil)
+}
+
+// SidebarNoMatchingFolders says "No matching folders"
+// in the language the app shows.
+func SidebarNoMatchingFolders() string {
+	return i18n.Say(func(l string) string { return In(l).SidebarNoMatchingFolders() })
+}
+
+// SidebarNoMatchingFolders says "No matching folders"
+// in the language of msgs.
+func (msgs Messages) SidebarNoMatchingFolders() string {
+	return Catalog.Format(msgs.locale, "sidebarNoMatchingFolders", nil)
 }
 
 // SidebarOpen says "Open"
